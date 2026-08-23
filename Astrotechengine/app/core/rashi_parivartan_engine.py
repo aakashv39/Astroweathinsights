@@ -17,6 +17,7 @@ from .config import (
     MUMBAI_LAT, MUMBAI_LON, TIMEZONE,
     TEJI_RASHI, MANDI_RASHI,
 )
+from .swiss_engine import julian_day_ut, format_ist
 
 RASHI_NAMES = {
     1: "Aries", 2: "Taurus", 3: "Gemini", 4: "Cancer",
@@ -58,7 +59,7 @@ def calculate_rashi_parivartan(dt=None) -> dict:
         tz = pytz.timezone(TIMEZONE)
         dt = datetime.datetime.now(tz)
 
-    jd = swe.julday(dt.year, dt.month, dt.day, dt.hour + dt.minute / 60)
+    jd = julian_day_ut(dt)
     flags = swe.FLG_SIDEREAL | swe.FLG_SPEED
 
     results = {}
@@ -119,7 +120,7 @@ def calculate_rashi_parivartan(dt=None) -> dict:
             "next_rashi_type": next_type,
             "days_to_change": round(days_to_change, 2),
             "hours_to_change": round(hours_to_change, 1),
-            "estimated_change_date": change_date.strftime("%Y-%m-%d %H:%M"),
+            "estimated_change_date": format_ist(change_date),
             "in_sandhi": in_sandhi,
             "trend_change": trend_change,
         }

@@ -1,12 +1,29 @@
-from fastapi import FastAPI, Depends, HTTPException, status, Request
+import sys
+
+# Several astrology calculation modules (e.g. core/varshesh.py) print unicode
+# characters (→, °, etc.) unconditionally during report generation. On Windows,
+# stdout defaults to the legacy cp1252 console codepage, which can't encode
+# them and crashes report generation with UnicodeEncodeError. Force UTF-8 with
+# a safe fallback here, once, before any of those modules are imported or run
+# (including inside the asyncio.to_thread background report-generation path,
+# since stdout is process-global and this applies to all threads).
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+from fastapi import FastAPI, Depends, HTTPException, status, Request, BackgroundTasks
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.responses import JSONResponse
 from datetime import timedelta
 from fastapi.middleware.cors import CORSMiddleware
 import traceback
 import os
+import httpx
 
 import schemas, auth, payment, database
+from services.report_orchestrator import generate_and_store_report
+
+ASTROTECHENGINE_URL = os.getenv("ASTROTECHENGINE_URL", "http://127.0.0.1:8001")
 
 
 app = FastAPI()
@@ -159,7 +176,9 @@ async def create_payment_order(order: schemas.OrderCreate, current_user: schemas
             "currency": order.currency,
             "status": "created",
             "user_id": current_user.id,
-            "user_email": current_user.email
+            "user_email": current_user.email,
+            "birth_details": order.birth_details.model_dump() if order.birth_details else None,
+            "report_status": "pending" if order.birth_details else "not_applicable",
         }
         await database.transaction_collection.insert_one(new_txn)
         
@@ -171,20 +190,26 @@ async def create_payment_order(order: schemas.OrderCreate, current_user: schemas
         raise HTTPException(status_code=500, detail=f"Payment error: {str(e)}")
 
 @app.post("/verify-payment")
-async def verify_payment(data: schemas.PaymentVerify):
+async def verify_payment(data: schemas.PaymentVerify, background_tasks: BackgroundTasks):
     try:
         is_valid = payment.verify_payment_signature(data.razorpay_order_id, data.razorpay_payment_id, data.razorpay_signature)
-        
+
         if not is_valid:
             raise HTTPException(status_code=400, detail="Invalid payment signature")
-        
+
         # Update transaction status
         await database.transaction_collection.update_one(
             {"order_id": data.razorpay_order_id},
             {"$set": {"payment_id": data.razorpay_payment_id, "status": "paid"}}
         )
-        
-        return {"status": "success", "message": "Payment verified successfully"}
+
+        # Kick off automatic report generation in the background if this
+        # order included birth details (i.e. it's a report purchase).
+        txn = await database.transaction_collection.find_one({"order_id": data.razorpay_order_id})
+        if txn and txn.get("birth_details"):
+            background_tasks.add_task(generate_and_store_report, data.razorpay_order_id)
+
+        return {"status": "success", "message": "Payment verified successfully", "order_id": data.razorpay_order_id}
     except HTTPException:
         raise
     except Exception as e:
@@ -239,6 +264,46 @@ async def generate_report(data: schemas.ReportRequest, current_user: schemas.Use
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Internal server error during report generation: {str(e)}")
+
+@app.get("/report-status/{order_id}", response_model=schemas.ReportStatusResponse)
+async def report_status(order_id: str, current_user: schemas.User = Depends(auth.get_current_user)):
+    txn = await database.transaction_collection.find_one({"order_id": order_id})
+    if not txn or str(txn.get("user_id")) != str(current_user.id):
+        raise HTTPException(status_code=404, detail="Order not found")
+    return {
+        "order_id": order_id,
+        "payment_status": txn.get("status"),
+        "report_status": txn.get("report_status", "not_applicable"),
+        "error": txn.get("report_error"),
+    }
+
+@app.get("/report/{order_id}/download")
+async def download_report(order_id: str, current_user: schemas.User = Depends(auth.get_current_user)):
+    txn = await database.transaction_collection.find_one({"order_id": order_id})
+    if not txn or str(txn.get("user_id")) != str(current_user.id):
+        raise HTTPException(status_code=404, detail="Order not found")
+    if txn.get("status") != "paid":
+        raise HTTPException(status_code=403, detail="Payment not verified for this order")
+    if txn.get("report_status") != "ready":
+        raise HTTPException(status_code=409, detail=f"Report not ready (status: {txn.get('report_status')})")
+    pdf_path = txn.get("report_path")
+    if not pdf_path or not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="Report file missing on server")
+    return FileResponse(
+        path=pdf_path,
+        filename=os.path.basename(pdf_path),
+        media_type='application/pdf'
+    )
+
+@app.get("/trading-insights/daily")
+async def trading_insights_daily(current_user: schemas.User = Depends(auth.get_current_user)):
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(f"{ASTROTECHENGINE_URL}/predict/daily")
+            resp.raise_for_status()
+            return resp.json()
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=503, detail=f"Trading insights engine unavailable: {str(e)}")
 
 @app.get("/")
 async def root():

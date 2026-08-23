@@ -31,9 +31,16 @@ COMBUST_DEGREES = {
     "jupiter": 11,
     "venus": 9,
     "saturn": 15,
+    "uranus": 16,
+    "neptune": 11,
+    "pluto": 16,
 }
 
 # --- Exaltation Rashi ---
+# Rahu/Ketu each have two exaltation signs (per the notes), so values may be
+# a list; Uranus/Neptune/Pluto mirror Saturn/Jupiter/Mars respectively (the
+# notes' explicit substitution rule: "Pluto ko Mangal ki tarah, Neptune ko
+# Braspati ki tarah, Uranus ko Shani ki tarah treat karna").
 EXALTATION = {
     "sun": 1,
     "moon": 2,
@@ -42,6 +49,11 @@ EXALTATION = {
     "venus": 12,
     "jupiter": 4,
     "saturn": 7,
+    "rahu": [2, 3],
+    "ketu": [8, 9],
+    "uranus": 7,    # mirrors Saturn
+    "neptune": 4,   # mirrors Jupiter
+    "pluto": 10,    # mirrors Mars
 }
 
 # --- Debilitation Rashi ---
@@ -53,6 +65,11 @@ DEBILITATION = {
     "venus": 6,
     "jupiter": 10,
     "saturn": 1,
+    "rahu": 1,
+    "ketu": 7,
+    "uranus": 1,    # mirrors Saturn
+    "neptune": 10,  # mirrors Jupiter
+    "pluto": 4,     # mirrors Mars
 }
 
 # --- Aspect Angles and Scores ---
@@ -90,6 +107,7 @@ WEIGHT_DAY_NAK        = 1.0   # Rule 10: Day-of-week nakshatra match (80%)
 WEIGHT_PLANET_INFO    = 1.0   # Rule 11: Planet info from notes
 WEIGHT_VIPRIT_RAJ     = 1.0   # Rule 12: Combust+Debilitated=Viprit Raj Yog=Teji; retro/combust/debil reverses
 WEIGHT_TITHI          = 1.0   # Rule 13: Purnima/Amavasya one-sided; Moon combust big move
+WEIGHT_RASHI_PARIVARTAN = 1.0 # Rule 14: Moon Rashi Parivartan yog = Teji (Vedh is superset)
 WEIGHT_RASHI          = 1.0   # Legacy: Moon rashi type
 WEIGHT_NAVANSH        = 1.0   # Legacy: Barguttam D1==D9
 
@@ -111,6 +129,9 @@ PLANET_OWN_SIGN = {
     "saturn":  [10, 11],      # Capricorn, Aquarius
     "rahu":    [11],          # Aquarius (co-ruler)
     "ketu":    [8],           # Scorpio (co-ruler)
+    "uranus":  [10, 11],      # mirrors Saturn
+    "neptune": [9, 12],       # mirrors Jupiter
+    "pluto":   [1, 8],        # mirrors Mars
 }
 PLANET_FRIEND_SIGN = {
     "sun":     [1, 4, 9, 12],      # Mars/Moon/Jupiter houses
@@ -122,6 +143,9 @@ PLANET_FRIEND_SIGN = {
     "saturn":  [2, 3, 6, 7, 12],   # Mercury/Venus houses
     "rahu":    [2, 3, 6, 7],       # Mercury/Venus houses
     "ketu":    [5, 9, 12],         # Sun/Jupiter houses
+    "uranus":  [2, 3, 6, 7, 12],   # mirrors Saturn
+    "neptune": [1, 4, 5, 8],       # mirrors Jupiter
+    "pluto":   [4, 5, 9, 12],      # mirrors Mars
 }
 
 # --- Surya Nakshatra Sheet (Rule 9) ---

@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import Features from './components/Features';
-import Services from './components/Services';
 import Pricing from './components/Pricing';
 import Footer from './components/Footer';
 import LiveStatsStrip from './components/LiveStatsStrip';
@@ -14,6 +13,8 @@ import ConsultationForm from './components/ConsultationForm';
 import BookConsultancy from './components/BookConsultancy';
 import Chatbot from './components/Chatbot';
 import PanchangPage from './components/PanchangPage';
+import TradingInsights from './components/TradingInsights';
+import AstroLab from './components/AstroLab';
 
 function App() {
   return (
@@ -26,7 +27,6 @@ function App() {
               <Hero />
               <LiveStatsStrip />
               <AstroHub />
-              <Services />
               <Features />
               <HowItWorks />
               <Pricing />
@@ -35,6 +35,8 @@ function App() {
           <Route path="/get-started" element={<ConsultationForm />} />
           <Route path="/book-consultancy" element={<BookConsultancy />} />
           <Route path="/panchang" element={<PanchangPage />} />
+          <Route path="/trading-insights" element={<TradingInsights />} />
+          <Route path="/astro-lab" element={<AstroLab />} />
         </Routes>
         <Footer />
         <Chatbot />

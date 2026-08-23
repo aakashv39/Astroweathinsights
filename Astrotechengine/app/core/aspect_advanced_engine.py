@@ -11,6 +11,7 @@ Based on Mukesh Sir's aspect rules.
 import swisseph as swe
 from datetime import datetime, timedelta, timezone
 from .config import MUMBAI_LAT, MUMBAI_LON, TIMEZONE
+from .combust_engine import is_combust
 
 # ─── Swiss Ephemeris Config ──────────────────────────────────
 swe.set_ephe_path("./ephemeris")
@@ -339,6 +340,11 @@ def _check_aspects(positions, timestamp, aspect_state, results, orb=1.0):
             p1 = planet_names[i]
             p2 = planet_names[j]
 
+            # Ketu is defined as exactly 180 deg from Rahu, always -- this pair
+            # is a permanent Opposition by definition, not a timing signal.
+            if {p1, p2} == {"Rahu", "Ketu"}:
+                continue
+
             lon1 = positions[p1]["lon"]
             lon2 = positions[p2]["lon"]
             angle = abs(lon1 - lon2)
@@ -379,6 +385,18 @@ def _check_aspects(positions, timestamp, aspect_state, results, orb=1.0):
                             elif "Saturn" in special_aspect_type and nature == "-":
                                 signal = "Strong Sell"
 
+                        # Combust/retrograde/debilitated planets can flip the
+                        # expected result (per combust_engine.py's own rule:
+                        # "combust + retrograde + neech -> result reverses"),
+                        # so surface these flags for the caller to flag rows.
+                        sun_lon = positions.get("Sun", {}).get("lon")
+                        retro1 = positions[p1]["retrograde"]
+                        retro2 = positions[p2]["retrograde"]
+                        debil1 = _get_planet_strength(p1, r1) == "debilitated"
+                        debil2 = _get_planet_strength(p2, r2) == "debilitated"
+                        combust1 = sun_lon is not None and is_combust(p1.lower(), lon1, sun_lon)
+                        combust2 = sun_lon is not None and is_combust(p2.lower(), lon2, sun_lon)
+
                         aspect_state[key] = {
                             "Start Time": timestamp,
                             "End Time": None,
@@ -400,6 +418,12 @@ def _check_aspects(positions, timestamp, aspect_state, results, orb=1.0):
                             "Victory": victory,
                             "Signal": signal,
                             "ongoing": False,
+                            "Retrograde 1": retro1,
+                            "Retrograde 2": retro2,
+                            "Debilitated 1": debil1,
+                            "Debilitated 2": debil2,
+                            "Combust 1": combust1,
+                            "Combust 2": combust2,
                         }
                 else:
                     if key in aspect_state:

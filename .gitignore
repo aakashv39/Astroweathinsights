@@ -50,3 +50,6 @@ Backend/core/report/*.pdf
 *.pdf
 Backend/.env
 Frontend/.env
+
+# Live Firebase service-account credential (private key) — never commit
+Astroway/Main/customer_app/Astroway-customer-app-new-source_code/lib/utils/noti_service.json

@@ -13,6 +13,7 @@ from app.api import (
     predict,
     sbc,
     rashi_parivartan,
+    debug,
 )
 
 app = FastAPI(
@@ -35,6 +36,7 @@ app.include_router(navansh.router)
 app.include_router(predict.router)
 app.include_router(sbc.router)
 app.include_router(rashi_parivartan.router)
+app.include_router(debug.router)
 
 
 @app.get("/")

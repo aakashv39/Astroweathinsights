@@ -28,15 +28,31 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     email: Optional[str] = None
 
+class ReportRequest(BaseModel):
+    birth_date: str # "YYYY-MM-DD"
+    birth_time: str # "HH:MM"
+    lat: float
+    lon: float
+    timezone: str
+    target_year: int
+    client_name: str
+
 # Payment Schemas
 class OrderCreate(BaseModel):
     amount: float
     currency: str = "INR"
+    birth_details: Optional[ReportRequest] = None
 
 class PaymentVerify(BaseModel):
     razorpay_order_id: str
     razorpay_payment_id: str
     razorpay_signature: str
+
+class ReportStatusResponse(BaseModel):
+    order_id: str
+    payment_status: str
+    report_status: str  # not_applicable | pending | generating | ready | failed
+    error: Optional[str] = None
 
 # Consultation Schemas
 class ConsultationCreate(BaseModel):
@@ -60,12 +76,3 @@ class Consultation(ConsultationCreate):
     class Config:
         populate_by_name = True
         arbitrary_types_allowed = True
-
-class ReportRequest(BaseModel):
-    birth_date: str # "YYYY-MM-DD"
-    birth_time: str # "HH:MM"
-    lat: float
-    lon: float
-    timezone: str
-    target_year: int
-    client_name: str

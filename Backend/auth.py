@@ -1,6 +1,23 @@
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
+
+# passlib 1.7.4 (last release, unmaintained) is incompatible with bcrypt>=4.1:
+# 1. It probes bcrypt.__about__.__version__ to detect the backend, an attribute
+#    bcrypt>=4.1 removed.
+# 2. On first use it runs an internal self-test (detect_wrap_bug) against a
+#    255-byte synthetic secret to check for a legacy bcrypt wraparound bug.
+#    Older bcrypt truncated silently; bcrypt>=4.1 raises ValueError instead,
+#    which crashes the self-test itself (independent of any real password).
+# Both are shimmed here before passlib loads its bcrypt handler. This does not
+# change real hashing behavior — application code already truncates passwords
+# to 72 bytes before calling passlib (see get_password_hash/verify_password).
+import bcrypt as _bcrypt
+if not hasattr(_bcrypt, "__about__"):
+    _bcrypt.__about__ = type("_bcrypt_about", (), {"__version__": _bcrypt.__version__})
+_bcrypt_orig_hashpw = _bcrypt.hashpw
+_bcrypt.hashpw = lambda password, salt: _bcrypt_orig_hashpw(password[:72], salt)
+
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -10,8 +27,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# SECRET_KEY should be in env vars in production
-SECRET_KEY = os.getenv("SECRET_KEY", "fallback_secret_key_for_dev")
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError(
+        "SECRET_KEY must be set (see Backend/.env.example). "
+        "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+    )
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 

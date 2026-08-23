@@ -13,3 +13,4 @@ pyswisseph
 reportlab
 certifi
 dnspython
+httpx

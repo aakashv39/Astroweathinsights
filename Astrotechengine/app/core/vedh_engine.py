@@ -9,9 +9,13 @@ From document:
   Shubh Vedh on Moon → Mandi.
   Ashubh Vedh on Moon → Teji.
   Vedh > Aspect (higher priority).
+  Agni planets (Sun, Mars, Ketu) doing vedh while sitting in a Jaltarva rashi
+  (4/8/12) reverse their vedh's usual effect.
 """
-from .config import BENEFIC_PLANETS, MALEFIC_PLANETS, SBC_SECTORS
+from .config import BENEFIC_PLANETS, MALEFIC_PLANETS, SBC_SECTORS, JALTARVA_RASHI
 from .nakshatra_engine import calculate_nakshatra
+
+AGNI_VEDH_PLANETS = {"sun", "mars", "ketu"}
 
 
 def get_sbc_sector(nakshatra: int) -> str:
@@ -25,7 +29,8 @@ def get_sbc_sector(nakshatra: int) -> str:
 def vedh_score(planets: dict) -> dict:
     """
     Calculates Vedh score based on nakshatra overlap with Moon.
-    planets: dict with each planet having 'degree'.
+    planets: dict with each planet having 'degree' (and 'rashi' if the
+    Agni-in-Jaltarva reversal check should apply).
     Returns dict with 'score', 'vedh_list'.
     """
     moon_nak = calculate_nakshatra(planets["moon"]["degree"])
@@ -36,15 +41,27 @@ def vedh_score(planets: dict) -> dict:
         if p == "moon":
             continue
         p_nak = calculate_nakshatra(data["degree"])
-        if p_nak == moon_nak:
-            if p in BENEFIC_PLANETS:
-                score -= 3  # Shubh Vedh → Mandi
-                vedh_list.append({"planet": p, "type": "Shubh", "effect": "Mandi"})
-            elif p in MALEFIC_PLANETS:
-                score += 3  # Ashubh Vedh → Teji
-                vedh_list.append({"planet": p, "type": "Ashubh", "effect": "Teji"})
-            else:
-                vedh_list.append({"planet": p, "type": "Neutral", "effect": "Neutral"})
+        if p_nak != moon_nak:
+            continue
+
+        if p in BENEFIC_PLANETS:
+            vedh_type, effect, delta = "Shubh", "Mandi", -3
+        elif p in MALEFIC_PLANETS:
+            vedh_type, effect, delta = "Ashubh", "Teji", 3
+        else:
+            vedh_list.append({"planet": p, "type": "Neutral", "effect": "Neutral"})
+            continue
+
+        reversed_by_agni = p in AGNI_VEDH_PLANETS and data.get("rashi") in JALTARVA_RASHI
+        if reversed_by_agni:
+            delta = -delta
+            effect = "Teji" if effect == "Mandi" else "Mandi"
+
+        score += delta
+        entry = {"planet": p, "type": vedh_type, "effect": effect}
+        if reversed_by_agni:
+            entry["reversed_by"] = "Agni planet in Jaltarva rashi"
+        vedh_list.append(entry)
 
     return {
         "score": score,

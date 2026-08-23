@@ -87,7 +87,6 @@ const Navbar = () => {
   };
 
   const menuItems = [
-    { label: 'Kundali', icon: 'ph:squares-four-fill', href: '/#services', route: null },
     { label: 'Panchang', icon: 'ph:sun-fill', href: null, route: '/panchang' },
     { label: 'Muhurat', icon: 'ph:hourglass-medium-fill', href: null, route: '/panchang?tab=muhurat' },
     { label: 'Puja', icon: 'ph:flower-lotus-fill', href: '/#astro-hub', route: null },

@@ -60,6 +60,7 @@ class DatabaseProxy:
         if self.user_collection is not None:
             return
         if AsyncIOMotorClient is None:
+            print("motor/certifi not installed, using in-memory fallback")
             self._memory = True
             self.user_collection = MemoryCollection("users")
             self.transaction_collection = MemoryCollection("transactions")
@@ -67,7 +68,13 @@ class DatabaseProxy:
             return
 
         try:
-            self._client = AsyncIOMotorClient(MONGO_URI, tlsCAFile=certifi.where() if certifi else None)
+            # tlsCAFile implicitly enables TLS in pymongo/motor — only pass it
+            # for TLS-required deployments (e.g. Atlas's mongodb+srv:// URIs).
+            # A plain local `mongodb://` URI should connect without TLS, or the
+            # driver attempts a TLS handshake against a non-TLS server and hangs/fails.
+            requires_tls = MONGO_URI.startswith("mongodb+srv://") or "tls=true" in MONGO_URI.lower() or "ssl=true" in MONGO_URI.lower()
+            client_kwargs = {"tlsCAFile": certifi.where()} if (certifi and requires_tls) else {}
+            self._client = AsyncIOMotorClient(MONGO_URI, **client_kwargs)
             self._database = self._client.astrotech_db
             self.user_collection = self._database.get_collection("users")
             self.transaction_collection = self._database.get_collection("transactions")
@@ -84,3 +91,9 @@ class DatabaseProxy:
 database_proxy = DatabaseProxy()
 database_proxy._connect()
 database = database_proxy
+
+# Re-exported so `import database; database.transaction_collection` (the pattern
+# used throughout main.py/auth.py) resolves to the connected collections.
+user_collection = database_proxy.user_collection
+transaction_collection = database_proxy.transaction_collection
+consultation_collection = database_proxy.consultation_collection

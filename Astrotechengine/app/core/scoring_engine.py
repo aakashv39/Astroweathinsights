@@ -26,7 +26,7 @@ from .config import (
     WEIGHT_NAKSHATRA_TEND, WEIGHT_PLANET_POWER, WEIGHT_SUN_MOON_ZERO,
     WEIGHT_PAP_KHATRI, WEIGHT_BUDH, WEIGHT_SURYA_NAK, WEIGHT_DAY_NAK,
     WEIGHT_PLANET_INFO, WEIGHT_VIPRIT_RAJ, WEIGHT_TITHI,
-    WEIGHT_RASHI, WEIGHT_NAVANSH,
+    WEIGHT_RASHI_PARIVARTAN, WEIGHT_RASHI, WEIGHT_NAVANSH,
     TREND_VERY_STRONG_TEJI, TREND_TEJI,
     TREND_VERY_STRONG_MANDI, TREND_MANDI,
     BENEFIC_PLANETS, MALEFIC_PLANETS,
@@ -47,6 +47,7 @@ from .tithi_engine import calculate_tithi, is_purnima, is_amavasya
 from .rashi_engine import rashi_score
 from .navansh_engine import navansh_score
 from .combust_engine import is_combust
+from .rashi_parivartan_engine import calculate_rashi_parivartan
 from .nakshatra_engine import (
     calculate_nakshatra, get_nakshatra_name, get_nakshatra_lord,
     NAKSHATRA_LORDS,
@@ -62,12 +63,20 @@ def _angular_diff(d1: float, d2: float) -> float:
     return min(diff, 360 - diff)
 
 
+def _matches_rashi(value, rashi: int) -> bool:
+    """EXALTATION/DEBILITATION values are usually a single rashi, but Rahu/
+    Ketu each have two (per the notes), stored as a list."""
+    if isinstance(value, (list, tuple)):
+        return rashi in value
+    return value == rashi
+
+
 def _is_debilitated(planet: str, rashi: int) -> bool:
-    return DEBILITATION.get(planet) == rashi
+    return _matches_rashi(DEBILITATION.get(planet), rashi)
 
 
 def _is_exalted(planet: str, rashi: int) -> bool:
-    return EXALTATION.get(planet) == rashi
+    return _matches_rashi(EXALTATION.get(planet), rashi)
 
 
 def _in_own_sign(planet: str, rashi: int) -> bool:
@@ -140,11 +149,15 @@ def _rule_03_tarva_rashi(planets: dict) -> dict:
 
 
 def _rule_04_nakshatra_tendency(planets: dict) -> dict:
-    """Rule 4: Sun & Moon nakshatra teji/mandi tendency."""
+    """Rule 4: Moon nakshatra teji/mandi tendency ("moon nakshatra sheet").
+    The Sun has its own separate sheet, already covered by Rule 9
+    (_rule_09_surya_nakshatra) — this rule used to also re-check the Sun
+    here, but against MOON_TEJI_NAKSHATRAS/MOON_MANDI_NAKSHATRAS by mistake,
+    duplicating/conflicting with Rule 9 instead of using SURYA_TEJI_NAKSHATRAS.
+    Dropped; Rule 9 already owns the Sun-nakshatra signal."""
     score = 0
     details = []
     moon_nak = planets["moon"].get("nakshatra")
-    sun_nak = planets["sun"].get("nakshatra")
     if moon_nak:
         nak_name = get_nakshatra_name(moon_nak)
         if moon_nak in MOON_TEJI_NAKSHATRAS:
@@ -155,17 +168,9 @@ def _rule_04_nakshatra_tendency(planets: dict) -> dict:
             details.append(f"Moon in {nak_name} (Nak {moon_nak}) → Mandi tendency")
         else:
             details.append(f"Moon in {nak_name} (Nak {moon_nak}) → Neutral")
-    if sun_nak:
-        nak_name = get_nakshatra_name(sun_nak)
-        if sun_nak in MOON_TEJI_NAKSHATRAS:
-            score += 1
-            details.append(f"Sun in {nak_name} (Nak {sun_nak}) → Teji tendency")
-        elif sun_nak in MOON_MANDI_NAKSHATRAS:
-            score -= 1
-            details.append(f"Sun in {nak_name} (Nak {sun_nak}) → Mandi tendency")
     return {
         "score": score * WEIGHT_NAKSHATRA_TEND,
-        "description": "Sun & Moon nakshatra teji/mandi tendency",
+        "description": "Moon nakshatra teji/mandi tendency",
         "detail": details,
     }
 
@@ -396,11 +401,23 @@ def _rule_13_tithi(planets: dict) -> dict:
     else:
         details.append(f"Tithi {tithi} — normal")
 
-    # Moon combust → 200-300 point move
+    # Moon combust (Asth Yog) → 200-300 point move, direction depends on the
+    # rashi type Moon is combust in: Teji rashi -> Mandi, Mandi rashi -> Teji
+    # (per the notes: "Tej rashi mein mandi aur mandi rashi mein teji").
     moon_combust = is_combust("moon", moon_deg, sun_deg)
     if moon_combust:
-        score += MOON_COMBUST_BIG_MOVE_SCORE
-        details.append(f"Moon COMBUST → big 200-300 pt move signal (+{MOON_COMBUST_BIG_MOVE_SCORE})")
+        moon_rashi = planets["moon"].get("rashi")
+        r_type = rashi_score(moon_rashi) if moon_rashi else 0
+        if r_type > 0:
+            move_score = -MOON_COMBUST_BIG_MOVE_SCORE
+            details.append(f"Moon COMBUST in Teji rashi {moon_rashi} → big move, Mandi ({move_score:+d})")
+        elif r_type < 0:
+            move_score = MOON_COMBUST_BIG_MOVE_SCORE
+            details.append(f"Moon COMBUST in Mandi rashi {moon_rashi} → big move, Teji ({move_score:+d})")
+        else:
+            move_score = MOON_COMBUST_BIG_MOVE_SCORE
+            details.append(f"Moon COMBUST (neutral rashi) → big move signal (+{MOON_COMBUST_BIG_MOVE_SCORE})")
+        score += move_score
         big_move = True
 
     return {
@@ -413,12 +430,57 @@ def _rule_13_tithi(planets: dict) -> dict:
     }
 
 
+def _rule_14_rashi_parivartan(planets: dict, dt=None) -> dict:
+    """Rule 14: Moon's Rashi Parivartan (imminent sign change, i.e. Moon in
+    sandhi) -> Teji. But if Vedh (Rule 1) already says Mandi, Vedh wins --
+    "Ved superset hai" per the notes -- so no Teji is added on top of a
+    Mandi Vedh call."""
+    try:
+        rp = calculate_rashi_parivartan(dt)
+    except Exception as exc:
+        return {
+            "score": 0,
+            "description": "Moon Rashi Parivartan yog (unavailable)",
+            "detail": [f"Could not compute: {exc}"],
+        }
+
+    moon_rp = rp.get("moon")
+    description = "Moon Rashi Parivartan yog → Teji (Vedh is superset)"
+    if not moon_rp or not moon_rp.get("in_sandhi"):
+        return {
+            "score": 0,
+            "description": description,
+            "detail": ["Moon not near a rashi boundary — no parivartan yog active"],
+        }
+
+    vedh = vedh_score(planets)
+    if vedh["score"] < 0:
+        return {
+            "score": 0,
+            "description": description,
+            "detail": [
+                f"Moon in sandhi (parivartan imminent: {moon_rp['trend_change']}), "
+                f"but Vedh score is {vedh['score']:+.1f} (Mandi) → Vedh overrides, no Teji added"
+            ],
+        }
+
+    score = 2
+    return {
+        "score": score * WEIGHT_RASHI_PARIVARTAN,
+        "description": description,
+        "detail": [f"Moon in sandhi (parivartan imminent: {moon_rp['trend_change']}) → Teji (+{score})"],
+    }
+
+
 # ─────────────── MASTER AGGREGATION ───────────────
 
-def final_score(planets: dict) -> dict:
+def final_score(planets: dict, dt=None) -> dict:
     """
-    Aggregates all 13 rules with configurable weights.
+    Aggregates all 14 rules with configurable weights.
     planets: dict of planet name -> {degree, rashi, retrograde, speed, nakshatra, d9_rashi}
+    dt: the datetime the positions were computed for (needed by Rule 14,
+        Rashi Parivartan, which recomputes sign-change timing independently).
+        Defaults to right now if omitted.
     Returns dict with score, trend, confidence, breakdown, alerts.
     """
     rules = [
@@ -451,6 +513,12 @@ def final_score(planets: dict) -> dict:
             alerts.append("⚠ ONE-SIDED MARKET (Purnima/Amavasya)")
         if result.get("big_move"):
             alerts.append("⚠ BIG MOVE 200-300 pts (Moon Combust)")
+
+    # Rule 14 needs dt separately (recomputes rashi-parivartan timing), so it
+    # isn't in the uniform (planets) -> result rules list above.
+    rp_result = _rule_14_rashi_parivartan(planets, dt)
+    total_score += rp_result["score"]
+    breakdown["14_Rashi_Parivartan"] = rp_result
 
     # Also add legacy rashi & navansh scores
     moon_rashi = planets["moon"].get("rashi")

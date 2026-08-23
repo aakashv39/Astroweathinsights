@@ -11,7 +11,10 @@ From document:
   Shubh Vedh on Moon → Mandi.
   Ashubh Vedh on Moon → Teji.
   Vedh > Aspect (higher priority).
+  Agni planets (Sun, Mars, Ketu) doing vedh while sitting in a Jaltarva rashi
+  (4/8/12) reverse their vedh's usual effect.
 """
+from .config import JALTARVA_RASHI
 
 # ── 27 Nakshatra names ──
 NAKSHATRA_NAMES = {
@@ -138,6 +141,9 @@ def get_vedh_targets(source_nak: int, planet: str, retrograde: bool = False) -> 
     return targets
 
 
+AGNI_VEDH_PLANETS = {"sun", "mars", "ketu"}
+
+
 def classify_vedh(planet: str) -> str:
     """Returns 'Shubh', 'Ashubh', or 'Neutral'."""
     if planet in BENEFIC:
@@ -158,6 +164,14 @@ def vedh_effect(vedh_type: str) -> str:
     elif vedh_type == "Ashubh":
         return "Teji"
     return "Neutral"
+
+
+def is_agni_reversed(planet: str, rashi) -> bool:
+    """
+    From document: Agni planets (Sun, Mars, Ketu) doing vedh while sitting in
+    a Jaltarva rashi (4/8/12) reverse their vedh's usual effect.
+    """
+    return planet in AGNI_VEDH_PLANETS and rashi in JALTARVA_RASHI
 
 
 def calculate_sbc(planets: dict) -> dict:
@@ -208,13 +222,18 @@ def calculate_sbc(planets: dict) -> dict:
 
             # Check if this vedh hits Moon's nakshatra
             if t["target"] == moon_nak:
-                effect = vedh_effect(classify_vedh(planet))
+                vedh_type = classify_vedh(planet)
+                effect = vedh_effect(vedh_type)
+                reversed_by_agni = is_agni_reversed(planet, data.get("rashi"))
+                if reversed_by_agni and effect != "Neutral":
+                    effect = "Teji" if effect == "Mandi" else "Mandi"
+                    vedh_entry["reversed_by"] = "Agni planet in Jaltarva rashi"
                 vedh_entry["effect_on_moon"] = effect
                 moon_vedh.append(vedh_entry)
-                # Scoring: Shubh → -3 (Mandi), Ashubh → +3 (Teji)
-                if classify_vedh(planet) == "Shubh":
+                # Scoring: Mandi → -3, Teji → +3 (post-reversal effect)
+                if effect == "Mandi":
                     sbc_score -= 3
-                elif classify_vedh(planet) == "Ashubh":
+                elif effect == "Teji":
                     sbc_score += 3
 
     return {
