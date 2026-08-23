@@ -14,7 +14,7 @@ from app.core.combust_engine import is_combust, combust_score
 from app.core.aspect_engine import calculate_aspect
 from app.core.navansh_engine import navansh_score
 from app.core.reversal_engine import should_reverse
-from app.core.shar_parivartan_engine import calculate_shar_parivartan, find_crossings_in_window
+from app.core.shar_parivartan_engine import calculate_shar_parivartan, find_crossings_in_window, find_all_crossings
 from app.core.kp_engine import calculate_kp_intraday
 from app.core.aspect_advanced_engine import calculate_daily_aspects
 from app.core.hora_engine import calculate_hora
@@ -167,6 +167,18 @@ def debug_shar_parivartan_upcoming(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"planet": planet.lower(), "days": days, "crossings": crossings}
+
+
+@router.get("/shar-parivartan/all-crossings")
+def debug_shar_parivartan_all_crossings(
+    days: int = Query(45, ge=1, le=365, description="How many days ahead to search"),
+    date: str = DATE_Q,
+):
+    """All declination (Shar Parivartan) crossings for every tracked planet
+    within the next `days` days, merged into one chronological list — so a
+    fast mover like the Moon shows all of its crossings in the window, not
+    just the single nearest one."""
+    return {"days": days, "crossings": find_all_crossings(resolve_datetime(date), days)}
 
 
 @router.get("/kp-intraday")

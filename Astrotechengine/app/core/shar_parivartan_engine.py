@@ -18,11 +18,14 @@ In Vedic market astrology:
 Moon crosses ~2 times per month. All grahas exhibit this at their own
 frequency. This is considered one of the highest-priority signals.
 
-Note: the Sun's ecliptic latitude is ~0 by definition (the ecliptic is
-defined by the Sun's apparent path), and Rahu/Ketu (the lunar nodes) sit
-exactly on the ecliptic by construction — so neither has a meaningful
-Shar Parivartan cycle under this definition; they'll show a constant ~0
-value and no real crossings, which is astronomically correct, not a bug.
+Sun and Rahu/Ketu are deliberately excluded (not just filtered at display
+time): the Sun's ecliptic latitude is ~0 by definition (the ecliptic IS the
+Sun's apparent path — verified empirically, max |latitude| over a year is
+~0.0002 deg, pure numerical noise), and Rahu/Ketu (the lunar nodes) sit
+EXACTLY on the ecliptic by construction (verified: latitude is exactly 0 at
+every sample point). None of the three ever has a real node crossing, so
+computing "crossings" for them was only ever detecting noise-level sign
+flips, not a real Shar Parivartan event.
 """
 
 import swisseph as swe
@@ -32,33 +35,26 @@ from .config import MUMBAI_LAT, MUMBAI_LON, TIMEZONE
 from .swiss_engine import julian_day_ut, format_ist, utc_jd_to_ist
 
 PLANETS = {
-    "sun": swe.SUN,
     "moon": swe.MOON,
     "mercury": swe.MERCURY,
     "venus": swe.VENUS,
     "mars": swe.MARS,
     "jupiter": swe.JUPITER,
     "saturn": swe.SATURN,
-    "rahu": swe.MEAN_NODE,
     "uranus": swe.URANUS,
     "neptune": swe.NEPTUNE,
     "pluto": swe.PLUTO,
 }
-# Ketu is a shadow planet (Rahu + 180 deg), handled specially below: since it
-# has zero ecliptic latitude like Rahu, its declination is simply -1 * Rahu's
-# declination, and it crosses the celestial equator at exactly the same
-# moments Rahu does (just in the opposite direction).
+# Sun and Rahu/Ketu are intentionally not here — see module docstring.
 
 # Max days to search forward for next declination crossing
 _MAX_SEARCH_DAYS = {
     "moon": 16,       # crosses ~every 13-14 days
-    "sun": 200,       # crosses ~every 6 months
     "mercury": 60,
     "venus": 120,
     "mars": 365,
     "jupiter": 400,
     "saturn": 400,
-    "rahu": 400,
     "uranus": 400,
     "neptune": 400,
     "pluto": 400,
@@ -178,33 +174,6 @@ def calculate_shar_parivartan(dt=None) -> dict:
             "crossing_today": _crossing_is_today(crossing, dt),
         }
 
-    # Ketu = Rahu + 180 deg in longitude, zero ecliptic latitude like Rahu,
-    # so its declination is simply -1 * Rahu's, and it crosses the celestial
-    # equator at exactly the same moments Rahu does (opposite direction).
-    if "rahu" in results:
-        rahu = results["rahu"]
-        ketu_crossing = None
-        if rahu["next_crossing"]:
-            rc = rahu["next_crossing"]
-            flipped_direction = "South → North" if rc["direction"] == "North → South" else "North → South"
-            flipped_trend = "Teji → Mandi" if rc["trend"] == "Mandi → Teji" else "Mandi → Teji"
-            ketu_crossing = {
-                "cross_jd": rc["cross_jd"],
-                "cross_date": rc["cross_date"],
-                "days_away": rc["days_away"],
-                "direction": flipped_direction,
-                "trend": flipped_trend,
-            }
-        ketu_decl = -rahu["declination"]
-        results["ketu"] = {
-            "declination": round(ketu_decl, 4),
-            "side": "North" if ketu_decl >= 0 else "South",
-            "market": "Mandi" if ketu_decl >= 0 else "Teji",
-            "decl_speed": round(-rahu["decl_speed"], 6),
-            "next_crossing": ketu_crossing,
-            "crossing_today": _crossing_is_today(ketu_crossing, dt),
-        }
-
     return results
 
 
@@ -217,7 +186,7 @@ def find_crossings_in_window(planet: str, dt=None, days: int = 30) -> list:
     planet in the next N days".
     """
     planet = planet.lower()
-    if planet not in PLANETS and planet != "ketu":
+    if planet not in PLANETS:
         raise ValueError(f"Unknown planet: {planet}")
 
     if dt is None:
@@ -225,18 +194,6 @@ def find_crossings_in_window(planet: str, dt=None, days: int = 30) -> list:
         dt = datetime.datetime.now(tz)
     jd_start = julian_day_ut(dt)
     limit_jd = jd_start + days
-
-    if planet == "ketu":
-        # Reuse Rahu's crossings (same moments, opposite direction/trend).
-        rahu_crossings = find_crossings_in_window("rahu", dt, days)
-        flipped = []
-        for c in rahu_crossings:
-            flipped.append({
-                **c,
-                "direction": "South → North" if c["direction"] == "North → South" else "North → South",
-                "trend": "Teji → Mandi" if c["trend"] == "Mandi → Teji" else "Mandi → Teji",
-            })
-        return flipped
 
     pid = PLANETS[planet]
     decl_cursor, _ = _get_declination(jd_start, pid)
@@ -251,8 +208,42 @@ def find_crossings_in_window(planet: str, dt=None, days: int = 30) -> list:
         crossing = _find_next_crossing(jd_cursor, pid, decl_cursor, remaining_days)
         if not crossing or crossing["cross_jd"] > limit_jd:
             break
+        # _find_next_crossing computes days_away relative to jd_cursor (the
+        # search cursor, which advances past each crossing found so far), not
+        # the window's true start — override it here so days_away/sorting
+        # stays correct for the 2nd+ crossing in a multi-crossing scan.
+        crossing["days_away"] = round(crossing["cross_jd"] - jd_start, 2)
         crossings.append(crossing)
         jd_cursor = crossing["cross_jd"] + 0.01
         decl_cursor, _ = _get_declination(jd_cursor, pid)
 
     return crossings
+
+
+def find_all_crossings(dt=None, days: int = 45) -> list:
+    """
+    Find every declination crossing for every tracked planet within the next
+    `days` days, merged into one chronological list. calculate_shar_parivartan
+    only returns each planet's single nearest crossing, which hides faster
+    movers' later events in the same window — e.g. the Moon crosses ~twice a
+    month, so a "next crossing only" view can miss its second crossing even
+    though it still falls within the displayed month.
+    """
+    if dt is None:
+        tz = pytz.timezone(TIMEZONE)
+        dt = datetime.datetime.now(tz)
+
+    all_crossings = []
+    for planet in PLANETS:
+        for crossing in find_crossings_in_window(planet, dt, days):
+            all_crossings.append({
+                "planet": planet,
+                "cross_date": crossing["cross_date"],
+                "direction": crossing["direction"],
+                "trend": crossing["trend"],
+                "days_away": crossing["days_away"],
+                "today": _crossing_is_today(crossing, dt),
+            })
+
+    all_crossings.sort(key=lambda c: c["days_away"])
+    return all_crossings

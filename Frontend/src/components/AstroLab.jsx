@@ -275,29 +275,27 @@ const cleanAspectsAdvanced = (result) => {
     };
 };
 
-// Per-planet Shar Parivartan payload has 6 fields (declination, side, market,
-// decl_speed, next_crossing, crossing_today) but the only thing that matters
-// day-to-day is when the next crossing happens and what it means — trim to a
-// Planet/Date/Direction/Trend table, drop planets with no crossing found in
-// their search window, and highlight rows crossing today. Trend is shown as
-// a +/- badge (Teji=+, Mandi=-) matching the Nature column style elsewhere,
+// /debug/shar-parivartan/all-crossings returns every crossing for every
+// tracked planet within the search window (not just each planet's single
+// nearest one — a fast mover like the Moon crosses ~twice a month, so
+// "nearest only" was hiding its second crossing even within the same
+// displayed month). Flatten to a Planet/Date/Direction/Trend table, sorted
+// chronologically, and highlight rows crossing today. Trend is shown as a
+// +/- badge (Teji=+, Mandi=-) matching the Nature column style elsewhere,
 // instead of spelling out "Teji"/"Mandi" or a "Teji -> Mandi" pair.
 const cleanSharParivartan = (result) => {
-    if (!result) return result;
-    const cleaned = {};
-    Object.entries(result).forEach(([planet, v]) => {
-        const crossing = v?.next_crossing;
-        if (!crossing) return;
-        const resultingTrend = crossing.trend.split('→').pop().trim();
-        cleaned[planet] = {
-            Date: crossing.cross_date,
-            Direction: crossing.direction,
+    if (!result || !Array.isArray(result.crossings)) return result;
+    return result.crossings.map((c) => {
+        const resultingTrend = c.trend.split('→').pop().trim();
+        return {
+            Planet: c.planet.charAt(0).toUpperCase() + c.planet.slice(1),
+            Date: c.cross_date,
+            Direction: c.direction,
             Trend: resultingTrend === 'Teji' ? '+' : '-',
-            __rowClass: v?.crossing_today ? 'bg-emerald-50 border-l-4 border-l-emerald-400' : undefined,
-            __rowTitle: v?.crossing_today ? 'Shar Parivartan happens today' : undefined,
+            __rowClass: c.today ? 'bg-emerald-50 border-l-4 border-l-emerald-400' : undefined,
+            __rowTitle: c.today ? 'Shar Parivartan happens today' : undefined,
         };
     });
-    return cleaned;
 };
 
 // ── Hourly Timeline (shared shell for Advanced Aspects + KP Intraday) ──
@@ -606,6 +604,18 @@ const AstroLab = () => {
                     {activeKey && (
                         <>
                             <h2 className="text-lg font-serif font-bold text-slate-900 mb-4">{activeLabel}</h2>
+                            {activeKey === 'sharParivartan' && (
+                                <div className="flex items-start gap-2.5 mb-4 bg-amber-50 border-2 border-amber-300 rounded-lg px-4 py-3">
+                                    <Icon icon="ph:warning-diamond-fill" className="text-amber-600 text-lg flex-shrink-0 mt-0.5" />
+                                    <p className="text-sm font-bold text-amber-900 leading-snug">
+                                        Disclaimer: Shar Parivartan carries the highest weightage of all signals — when active,
+                                        it overrides most other factors and the prevailing trend is expected to continue. The
+                                        trend highlighted in the table below is most likely to play out in that trading session
+                                        if the crossing falls within market hours — otherwise, treat it as a caution for both
+                                        adjoining trading days.
+                                    </p>
+                                </div>
+                            )}
                             {loading && (
                                 <div className="text-center py-12">
                                     <Icon icon="ph:spinner-gap-bold" className="text-3xl text-amber-500 animate-spin mx-auto" />
@@ -629,17 +639,17 @@ const AstroLab = () => {
                                 </div>
                             )}
                             {!loading && !error && data && activeKey === 'sharParivartan' && (() => {
-                                const today = Object.entries(data)
-                                    .filter(([, v]) => v && v.crossing_today)
-                                    .map(([k]) => k.charAt(0).toUpperCase() + k.slice(1));
+                                const today = (data.crossings || [])
+                                    .filter((c) => c.today)
+                                    .map((c) => c.planet.charAt(0).toUpperCase() + c.planet.slice(1));
                                 return today.length > 0 ? (
-                                    <div className="flex items-center gap-2 mb-3 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
-                                        <Icon icon="ph:star-four-fill" className="text-emerald-500 text-sm flex-shrink-0" />
-                                        <span><span className="font-bold">Shar Parivartan today:</span> {today.join(', ')}</span>
+                                    <div className="flex items-center gap-2 mb-3 text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                                        <Icon icon="ph:star-four-fill" className="text-emerald-500 text-base flex-shrink-0" />
+                                        <span>Shar Parivartan today: {today.join(', ')}</span>
                                     </div>
                                 ) : (
-                                    <div className="flex items-center gap-2 mb-3 text-[11px] text-slate-500 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
-                                        <Icon icon="ph:info-fill" className="text-slate-400 text-sm flex-shrink-0" />
+                                    <div className="flex items-center gap-2 mb-3 text-sm font-bold text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+                                        <Icon icon="ph:info-fill" className="text-slate-400 text-base flex-shrink-0" />
                                         <span>No planet crosses the celestial equator (Shar Parivartan) today.</span>
                                     </div>
                                 );

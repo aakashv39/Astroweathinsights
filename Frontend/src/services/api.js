@@ -165,15 +165,13 @@ export const astroLabEngines = {
     reversal: (date) => astrotechApi.get('/debug/reversal', { params: dateParams(date) }).then(r => r.data),
     sbc: (date) => astrotechApi.get('/sbc/calculate', { params: dateParams(date) }).then(r => r.data),
     rashiParivartan: (date) => astrotechApi.get('/rashi-parivartan/calculate', { params: dateParams(date) }).then(r => r.data),
-    sharParivartan: (date) => astrotechApi.get('/debug/shar-parivartan', { params: dateParams(date) }).then(r => r.data),
+    sharParivartan: (date) => astrotechApi.get('/debug/shar-parivartan/all-crossings', { params: { days: 45, ...dateParams(date) } }).then(r => r.data),
     kpIntraday: (date) => astrotechApi.get('/debug/kp-intraday', { params: dateParams(date) }).then(r => r.data),
     aspectsAdvanced: (date) => astrotechApi.get('/debug/aspects-advanced', { params: dateParams(date) }).then(r => r.data),
     dailyPrediction: (date) => astrotechApi.get('/predict/daily', { params: dateParams(date) }).then(r => r.data),
     hora: (date) => astrotechApi.get('/debug/hora', { params: dateParams(date) }).then(r => r.data),
     sector: (date) => astrotechApi.get('/debug/sector', { params: dateParams(date) }).then(r => r.data),
     yearlyView: (date) => astrotechApi.get('/debug/yearly-view', { params: dateParams(date) }).then(r => r.data),
-    sharParivartanUpcoming: (planet, days = 30, date) =>
-        astrotechApi.get('/debug/shar-parivartan/upcoming', { params: { planet, days, ...dateParams(date) } }).then(r => r.data),
 };
 
 export default api;
