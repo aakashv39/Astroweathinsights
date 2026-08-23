@@ -1,10 +1,10 @@
 """
-Test: All core engines — Aspect, Combust, Vedh, Yog, Budh, Navansh, Rashi, Scoring.
+Test: All core engines — Aspect, Combust, SBC, Yog, Budh, Navansh, Rashi, Scoring.
 """
 from app.core.swiss_engine import get_planetary_positions
 from app.core.aspect_engine import calculate_aspect
 from app.core.combust_engine import is_combust
-from app.core.vedh_engine import vedh_score
+from app.core.sbc_engine import calculate_sbc
 from app.core.yog_engine import pap_khatri_yog
 from app.core.budh_engine import evaluate_budh
 from app.core.navansh_engine import navansh_score
@@ -55,9 +55,9 @@ if __name__ == "__main__":
     nav = navansh_score(planets["moon"]["rashi"], planets["moon"]["d9_rashi"])
     print(f"  D1={planets['moon']['rashi']}, D9={planets['moon']['d9_rashi']}, Score={nav}")
 
-    print("\nVEDH / SBC TEST:")
-    vedh = vedh_score(planets)
-    print(f"  {vedh}")
+    print("\nSBC TEST:")
+    sbc = calculate_sbc(planets)
+    print(f"  {sbc}")
 
     print("\nPAP KHATRI YOG TEST:")
     pky = pap_khatri_yog(planets)

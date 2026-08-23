@@ -20,7 +20,7 @@ Designed for React frontend and GenAI integration with 12+ independent API modul
 | 4 | Rashi Classification | rashi_engine.py | POST /rashi/classify |
 | 5 | Aspect (Degree) | aspect_engine.py | POST /aspect/calculate |
 | 6 | Combust (Asth) | combust_engine.py | POST /combust/check |
-| 7 | Vedh / SBC | vedh_engine.py | GET /vedh/calculate |
+| 7 | SBC (Sarvatobhadra Chakra) | sbc_engine.py | GET /sbc/calculate |
 | 8 | Pap Khatri Yog | yog_engine.py | GET /yog/pap-khatri |
 | 9 | Budh Special | budh_engine.py | GET /budh/evaluate |
 | 10 | Navansh (D9) | navansh_engine.py | GET /navansh/calculate, POST /navansh/barguttam |
@@ -45,7 +45,7 @@ app/
     aspect_engine.py
     yog_engine.py
     budh_engine.py
-    vedh_engine.py
+    sbc_engine.py
     navansh_engine.py
     reversal_engine.py
     scoring_engine.py
@@ -56,7 +56,7 @@ app/
     rashi.py
     aspect.py
     combust.py
-    vedh.py
+    sbc.py
     yog.py
     budh.py
     navansh.py

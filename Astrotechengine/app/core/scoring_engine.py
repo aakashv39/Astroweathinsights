@@ -39,7 +39,7 @@ from .config import (
     ASPECT_SCORES, ASPECT_ORB,
     TIMEZONE,
 )
-from .vedh_engine import vedh_score
+from .sbc_engine import calculate_sbc
 from .yog_engine import pap_khatri_yog
 from .budh_engine import evaluate_budh
 from .aspect_engine import aspect_score, calculate_aspect
@@ -91,9 +91,9 @@ def _in_friend_sign(planet: str, rashi: int) -> bool:
 
 def _rule_01_sbc_vedh(planets: dict) -> dict:
     """Rule 1: SBC Vedh — vedh on Moon from benefic=mandi, malefic=teji."""
-    v = vedh_score(planets)
+    v = calculate_sbc(planets)
     return {
-        "score": v["score"] * WEIGHT_SBC_VEDH,
+        "score": v.get("sbc_score", 0) * WEIGHT_SBC_VEDH,
         "description": "SBC Vedh (benefic→mandi, malefic→teji)",
         "detail": v,
     }
@@ -453,14 +453,15 @@ def _rule_14_rashi_parivartan(planets: dict, dt=None) -> dict:
             "detail": ["Moon not near a rashi boundary — no parivartan yog active"],
         }
 
-    vedh = vedh_score(planets)
-    if vedh["score"] < 0:
+    vedh = calculate_sbc(planets)
+    vedh_score = vedh.get("sbc_score", 0)
+    if vedh_score < 0:
         return {
             "score": 0,
             "description": description,
             "detail": [
                 f"Moon in sandhi (parivartan imminent: {moon_rp['trend_change']}), "
-                f"but Vedh score is {vedh['score']:+.1f} (Mandi) → Vedh overrides, no Teji added"
+                f"but Vedh score is {vedh_score:+.1f} (Mandi) → Vedh overrides, no Teji added"
             ],
         }
 

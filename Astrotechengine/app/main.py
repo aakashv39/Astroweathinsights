@@ -6,7 +6,6 @@ from app.api import (
     rashi,
     aspect,
     combust,
-    vedh,
     yog,
     budh,
     navansh,
@@ -29,7 +28,6 @@ app.include_router(tithi.router)
 app.include_router(rashi.router)
 app.include_router(aspect.router)
 app.include_router(combust.router)
-app.include_router(vedh.router)
 app.include_router(yog.router)
 app.include_router(budh.router)
 app.include_router(navansh.router)

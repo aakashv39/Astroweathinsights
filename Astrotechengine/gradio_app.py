@@ -13,7 +13,6 @@ from app.core.combust_engine import is_combust, combust_score
 from app.core.aspect_engine import calculate_aspect
 from app.core.yog_engine import pap_khatri_yog
 from app.core.budh_engine import evaluate_budh
-from app.core.vedh_engine import vedh_score
 from app.core.navansh_engine import calculate_navansh, navansh_score
 from app.core.reversal_engine import should_reverse
 from app.core.scoring_engine import final_score
@@ -141,24 +140,6 @@ def btn_aspects():
     return "\n".join(lines)
 
 
-# ── 7. Vedh / SBC ──
-def btn_vedh():
-    raw = _get_raw()
-    planets = _flat(raw)
-    result = vedh_score(planets)
-    lines = [
-        "🧿 VEDH / SBC ENGINE\n",
-        f"  Moon Nakshatra: {result['moon_nakshatra']}",
-        f"  Moon Sector:    {result['moon_sector']}",
-        f"  Vedh Score:     {result['score']:+d}",
-        f"  Vedh List:",
-    ]
-    if result["vedh_list"]:
-        for v in result["vedh_list"]:
-            lines.append(f"    {v['planet'].upper()} → {v['type']} Vedh → {v['effect']}")
-    else:
-        lines.append("    No Vedh active.")
-    return "\n".join(lines)
 
 
 # ── 8. Pap Khatri Yog ──
@@ -302,6 +283,8 @@ def btn_sbc():
             "degree": data["D1"]["longitude"],
             "nakshatra": data["D1"]["nakshatra"],
             "retrograde": data["D1"]["retrograde"],
+            "speed": data["D1"]["speed"],
+            "rashi": data["D1"]["rashi"],
         }
     # Add Ketu (180° from Rahu)
     if "rahu" in raw:
@@ -312,6 +295,8 @@ def btn_sbc():
             "degree": ketu_lon,
             "nakshatra": ketu_nak,
             "retrograde": True,
+            "speed": -abs(raw["rahu"]["D1"]["speed"]),
+            "rashi": int(ketu_lon // 30) + 1,
         }
     result = calculate_sbc(planets)
     lines = [
@@ -330,7 +315,7 @@ def btn_sbc():
             src_nak = v["source_nakshatra_name"]
             direction = v["direction"]
             vtype = v["vedh_type"]
-            effect = v.get("effect_on_moon", "")
+            effect = v.get("effect", "")
             retro_flag = " (R)" if v["retrograde"] else ""
             lines.append(
                 f"    {src}{retro_flag} [{src_nak}] → {direction} Vedh → "
@@ -676,7 +661,6 @@ with gr.Blocks(title="ASTROTechwealth", theme=gr.themes.Soft()) as demo:
     with gr.Row():
         b5 = gr.Button("🔥 Combust")
         b6 = gr.Button("🔭 Aspects", variant="primary")
-        b7 = gr.Button("🧿 Vedh (Simple)")
         b8 = gr.Button("🌀 Pap Khatri Yog")
 
     with gr.Row():
@@ -731,7 +715,7 @@ with gr.Blocks(title="ASTROTechwealth", theme=gr.themes.Soft()) as demo:
     # All other buttons: text output, hide HTML panels
     for b, fn in [(b1, btn_planets), (b2, btn_nakshatra), (b3, btn_tithi),
                   (b4, btn_rashi), (b5, btn_combust),
-                  (b7, btn_vedh), (b8, btn_yog), (b9, btn_budh),
+                  (b8, btn_yog), (b9, btn_budh),
                   (b10, btn_navansh), (b11, btn_reversal), (b13, btn_sbc),
                   (b14, btn_rashi_parivartan), (b15, btn_shar_parivartan)]:
         b.click(_show_text(fn), outputs=all_html_outputs)

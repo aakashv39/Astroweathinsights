@@ -10,12 +10,12 @@ const ENGINES = [
     { key: 'rashi', label: 'Rashi', icon: 'ph:circles-four-bold', fn: astroLabEngines.rashi },
     { key: 'combust', label: 'Combust', icon: 'ph:fire-bold', fn: astroLabEngines.combust },
     { key: 'aspects', label: 'Aspects', icon: 'ph:binoculars-bold', fn: astroLabEngines.aspects },
-    { key: 'vedh', label: 'Vedh (Simple)', icon: 'ph:eye-bold', fn: astroLabEngines.vedh },
     { key: 'papKhatriYog', label: 'Pap Khatri Yog', icon: 'ph:spiral-bold', fn: astroLabEngines.papKhatriYog },
     { key: 'budhSpecial', label: 'Budh Special', icon: 'ph:planet-bold', fn: astroLabEngines.budhSpecial },
     { key: 'navansh', label: 'Navansh', icon: 'ph:diamond-bold', fn: astroLabEngines.navansh },
     { key: 'reversal', label: 'Reversal', icon: 'ph:arrows-clockwise-bold', fn: astroLabEngines.reversal },
     { key: 'sbc', label: 'SBC Chakra', icon: 'ph:squares-four-bold', fn: astroLabEngines.sbc },
+    { key: 'sbcGrid', label: 'SBC Grid', icon: 'ph:table-bold', fn: astroLabEngines.sbcGrid },
     { key: 'rashiParivartan', label: 'Rashi Parivartan', icon: 'ph:arrow-bend-up-right-bold', fn: astroLabEngines.rashiParivartan },
     { key: 'sharParivartan', label: 'Shar Parivartan', icon: 'ph:globe-hemisphere-west-bold', fn: astroLabEngines.sharParivartan },
     { key: 'kpIntraday', label: 'KP Intraday', icon: 'ph:clock-bold', fn: astroLabEngines.kpIntraday },
@@ -105,6 +105,80 @@ const Badge = ({ value, colorMap }) => (
         {value}
     </span>
 );
+
+// SBC Grid-specific badge colors (Vedh Type / Hits Moon / Motion columns).
+const VEDH_TYPE_COLORS = {
+    'Shubh': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'Ashubh': 'bg-red-50 text-red-700 border-red-200',
+    'Neutral': 'bg-slate-50 text-slate-500 border-slate-200',
+};
+const HITS_MOON_COLORS = {
+    'Teji': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'Mandi': 'bg-red-50 text-red-700 border-red-200',
+    'No': 'bg-slate-50 text-slate-400 border-slate-200',
+    'Neutral': 'bg-slate-50 text-slate-500 border-slate-200',
+};
+const MOTION_COLORS = {
+    'Fast (Vam)': 'bg-amber-50 text-amber-700 border-amber-200',
+    'Retrograde': 'bg-red-50 text-red-700 border-red-200',
+    'Normal (Samukh)': 'bg-slate-50 text-slate-600 border-slate-200',
+    'Direct (3-dir)': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+};
+const SBC_ROW_BADGE_COLORS = { 'Motion': MOTION_COLORS, 'Vedh Type': VEDH_TYPE_COLORS, 'Hits Moon': HITS_MOON_COLORS };
+
+// Planet-as-column SBC grid (transposed vs. every other engine's table) —
+// matches the layout reference SBC software uses: attributes down the left,
+// one column per planet.
+const SbcGridView = ({ data }) => {
+    if (!data || !data.planets) return <DataView data={data} />;
+    const planetNames = Object.keys(data.planets);
+    const rowKeys = Object.keys(data.planets[planetNames[0]] || {});
+    return (
+        <div>
+            {data.moon_nakshatra_name && (
+                <div className="mb-3 text-xs text-slate-500">
+                    Moon Nakshatra: <span className="font-bold text-slate-700">{data.moon_nakshatra_name}</span>
+                </div>
+            )}
+            <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <table className="w-full text-xs border-collapse table-auto">
+                    <thead>
+                        <tr className="bg-slate-900 text-white">
+                            <th className="px-2 py-1.5 text-left font-bold uppercase tracking-wide text-[10px] whitespace-nowrap sticky left-0 bg-slate-900">Attribute</th>
+                            {planetNames.map((p) => (
+                                <th key={p} className="px-2 py-1.5 text-left font-bold uppercase tracking-wide text-[10px] whitespace-nowrap">
+                                    {p.charAt(0).toUpperCase() + p.slice(1)}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rowKeys.map((rowKey, i) => {
+                            const colorMap = SBC_ROW_BADGE_COLORS[rowKey];
+                            return (
+                                <tr key={rowKey} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+                                    <td className="px-2 py-1.5 border-t border-slate-100 font-bold text-slate-700 whitespace-nowrap sticky left-0 bg-inherit">
+                                        {rowKey}
+                                    </td>
+                                    {planetNames.map((p) => {
+                                        const value = data.planets[p][rowKey];
+                                        return (
+                                            <td key={p} className="px-2 py-1.5 border-t border-slate-100 whitespace-nowrap">
+                                                {colorMap
+                                                    ? <Badge value={value} colorMap={colorMap} />
+                                                    : <span className="text-slate-900">{value === null || value === undefined ? '—' : String(value)}</span>}
+                                            </td>
+                                        );
+                                    })}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+};
 
 const TableView = ({ rows, columns, hasLabelColumn }) => (
     <div className="overflow-x-auto rounded-xl border border-slate-100">
@@ -657,7 +731,8 @@ const AstroLab = () => {
                             {!loading && !error && data && activeKey === 'sharParivartan' && (
                                 <DataView data={cleanSharParivartan(data)} />
                             )}
-                            {!loading && !error && data && activeKey !== 'sharParivartan' && <DataView data={data} />}
+                            {!loading && !error && data && activeKey === 'sbcGrid' && <SbcGridView data={data} />}
+                            {!loading && !error && data && activeKey !== 'sharParivartan' && activeKey !== 'sbcGrid' && <DataView data={data} />}
                             {!loading && !error && timeline && activeKey === 'aspectsAdvanced' && <AspectsTimeline hours={timeline} />}
                             {!loading && !error && timeline && activeKey === 'kpIntraday' && <KpTimeline hours={timeline} />}
                         </>
