@@ -68,3 +68,16 @@ class FirebaseVerify(OtpSend):
         if not 20 <= len(v) <= 4096:
             raise ValueError("Invalid sign-in token")
         return v
+
+
+class GoogleVerify(BaseModel):
+    """"Continue with Google": the Firebase ID token the browser got from the Google popup."""
+    idToken: str
+
+    @field_validator("idToken")
+    @classmethod
+    def _token(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not 20 <= len(v) <= 4096:
+            raise ValueError("Invalid sign-in token")
+        return v

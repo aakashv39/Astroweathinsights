@@ -1,4 +1,5 @@
-// Firebase phone auth for the website login (same Firebase project as the mobile apps).
+// Firebase phone auth and "Continue with Google" for the website login (same Firebase
+// project as the mobile apps).
 // The SDK is loaded only when a Firebase login actually starts.
 //
 // Needs a Firebase *web* app (Firebase console > Project settings > Your apps > Web):
@@ -67,7 +68,30 @@ export const confirmPhoneCode = async (confirmation, code) => {
     }
 };
 
-const firebaseMessage = (err) => {
+/**
+ * "Continue with Google" popup. Returns a Firebase ID token for the backend
+ * (POST /auth/google/verify), or null when the user closes the popup.
+ */
+export const googleSignIn = async () => {
+    const { auth, instance } = await getAuthModule();
+    const provider = new auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+        const result = await auth.signInWithPopup(instance, provider);
+        const idToken = await result.user.getIdToken();
+        auth.signOut(instance).catch(() => {});
+        return idToken;
+    } catch (err) {
+        if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') return null;
+        if (err?.code === 'auth/popup-blocked') throw new Error('Please allow pop-ups for this site and try again.');
+        if (err?.code === 'auth/account-exists-with-different-credential') {
+            throw new Error('This email is linked to another sign-in method. Please sign in with your mobile number.');
+        }
+        throw new Error(firebaseMessage(err, 'Google'));
+    }
+};
+
+const firebaseMessage = (err, what = 'Phone') => {
     switch (err?.code) {
         case 'auth/invalid-verification-code':
             return 'Invalid OTP. Please try again.';
@@ -82,10 +106,10 @@ const firebaseMessage = (err) => {
             return 'Verification failed. Please refresh the page and try again.';
         case 'auth/unauthorized-domain':
         case 'auth/operation-not-allowed':
-            return 'Phone login is not available on this site yet. Please try again later.';
+            return `${what} login is not available on this site yet. Please try again later.`;
         case 'auth/network-request-failed':
             return 'Unable to connect. Please check your connection.';
         default:
-            return 'Could not complete phone verification. Please try again.';
+            return what === 'Google' ? 'Could not sign in with Google. Please try again.' : 'Could not complete phone verification. Please try again.';
     }
 };

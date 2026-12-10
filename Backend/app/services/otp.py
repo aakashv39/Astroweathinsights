@@ -113,6 +113,19 @@ async def verify_firebase(country_code: str, contact_no: str, id_token: str) -> 
                             detail="Could not verify your mobile number. Please request a new OTP.")
 
 
+async def verify_google(id_token: str) -> dict:
+    """Email (lower case) and display name from a Firebase ID token of a Google sign-in.
+
+    Same rule as Laravel's FirebaseIdToken::emailFor (the app's "Continue with Google"):
+    the token must be valid for our project and carry an email Google has verified.
+    """
+    claims = await _firebase_claims(id_token)
+    email = str((claims or {}).get("email") or "").strip().lower()
+    if not email or not (claims or {}).get("email_verified"):
+        raise HTTPException(status_code=400, detail="Could not verify your Google account. Please try again.")
+    return {"email": email, "name": str(claims.get("name") or "").strip()[:100]}
+
+
 # ── MSG91 (server-generated code) ─────────────────────────────────────────────
 
 async def _msg91_keys() -> tuple[str, str]:

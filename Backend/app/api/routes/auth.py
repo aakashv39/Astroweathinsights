@@ -4,6 +4,9 @@ The SMS goes through the provider the admin setting `otpProvider` selects, as in
   firebase -> the browser runs Firebase phone auth, then POST /auth/firebase/verify
   msg91    -> POST /auth/otp/send, then POST /auth/otp/verify
 Tester numbers always use the msg91 pair with the fixed test code (no SMS).
+
+"Continue with Google" (same as the app): the browser signs in with Google through Firebase
+and sends the ID token to POST /auth/google/verify; the account is found (or created) by email.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -59,6 +62,19 @@ async def verify_otp(data: schemas.OtpVerify):
 async def verify_firebase(data: schemas.FirebaseVerify):
     await otp_service.verify_firebase(data.countryCode, data.contactNo, data.idToken)
     return await _login(data.countryCode, data.contactNo)
+
+
+@router.post("/auth/google/verify", response_model=schemas.Token)
+async def verify_google(data: schemas.GoogleVerify):
+    who = await otp_service.verify_google(data.idToken)
+    try:
+        user = await user_service.get_or_create_customer_by_email(who["email"], who["name"])
+    except user_service.NotACustomerError:
+        raise HTTPException(
+            status_code=403,
+            detail="This Google account is registered as a partner account. Please use a different account.",
+        )
+    return {"access_token": security.create_access_token(user.id), "token_type": "bearer", "user": user}
 
 
 @router.get("/users/me", response_model=schemas.User)
