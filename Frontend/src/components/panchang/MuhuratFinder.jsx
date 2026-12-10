@@ -54,11 +54,6 @@ const ResultCard = ({ r }) => {
           )}
         </div>
       )}
-      {r.avoid?.length > 0 && (
-        <div className="text-xs text-slate-500 mt-2.5 leading-normal">
-          <b className="text-slate-600">Avoid:</b> {r.avoid.join(', ')}
-        </div>
-      )}
       {r.reasons?.length > 0 && (
         <>
           <button onClick={() => setOpen(!open)} className="text-xs text-amber-700 font-semibold mt-2 hover:underline">
@@ -94,6 +89,7 @@ const MuhuratFinder = () => {
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [sortBy, setSortBy] = useState('date');
 
   const loadCategories = () => {
     setCatError('');
@@ -268,8 +264,24 @@ const MuhuratFinder = () => {
                 'No good dates found in this range. Try a longer range or a different activity.'
               )}
             </div>
+            {result.results.length > 1 && (
+              <div className="flex gap-1.5 mx-1 mb-2.5 text-xs">
+                {[['date', 'Soonest first'], ['score', 'Best first']].map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSortBy(k)}
+                    className={`px-3 py-1 rounded-full border ${sortBy === k ? 'bg-amber-500 border-amber-500 text-white font-semibold' : 'bg-white border-slate-200 text-slate-600'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="grid gap-3">
-              {result.results.map((r) => (
+              {[...result.results]
+                .sort((a, b) => (sortBy === 'date' ? a.date.localeCompare(b.date) : (b.score ?? 0) - (a.score ?? 0) || a.date.localeCompare(b.date)))
+                .map((r) => (
                 <ResultCard key={r.date} r={r} />
               ))}
             </div>
@@ -277,8 +289,8 @@ const MuhuratFinder = () => {
         )}
 
         <p className="mt-4 mx-1 text-[11px] text-slate-500 leading-normal">
-          Muhurat is a guide from our Panchang &amp; Muhurat notes. Time windows avoid Rahu Kaal, Yamaganda, Gulika, Badra, Varjyam, gandanta and the
-          Session 9–10 muhurtas. For important events, confirm with an astrologer.
+          Muhurat times are a guide based on traditional Panchang rules. Suggested times avoid Rahu Kaal, Yamaganda, Gulika, Badra, Varjyam,
+          gandanta and other inauspicious periods of the day. For important events, confirm with an astrologer.
         </p>
       </div>
 

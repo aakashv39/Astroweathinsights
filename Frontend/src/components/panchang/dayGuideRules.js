@@ -85,7 +85,7 @@ export const buildGuide = (d) => {
 
   if (d.holashtak) {
     flag('red', 'Holashtak', 'Phalguna Shukla Ashtami to Purnima: no ceremonies or new starts.');
-    bad.push('All ceremonies and new starts: Holashtak (Session 10).');
+    bad.push('All ceremonies and new starts: Holashtak.');
   }
 
   const malefic = new Map((d.maleficNakshatras || []).map((m) => [m.nakshatra, m.planet]));
@@ -94,12 +94,12 @@ export const buildGuide = (d) => {
     const planet = malefic.get(n.name);
     if (planet) {
       flag('red', `Moon in ${planet}'s nakshatra`, `${n.name} (${span(n)}) holds ${planet}, a malefic: avoid muhurat.`);
-      bad.push(`Muhurat while the Moon is in ${n.name}, ${planet}'s nakshatra (Session 10).`);
+      bad.push(`Muhurat while the Moon is in ${n.name}, ${planet}'s nakshatra.`);
     }
     const g = grahan.get(n.name);
     if (g) {
       flag('red', 'Eclipse nakshatra', `${n.name} (${span(n)}) had the ${g.type} eclipse on ${g.date}: avoid muhurat for 6 months.`);
-      bad.push(`Muhurat while the Moon is in ${n.name}, an eclipse nakshatra (Session 10).`);
+      bad.push(`Muhurat while the Moon is in ${n.name}, an eclipse nakshatra.`);
     }
   });
 
@@ -109,14 +109,14 @@ export const buildGuide = (d) => {
       good.push(`Ravi yoga ${span(y)}: any work can be done.`);
     } else {
       flag('red', `${y.name} yoga`, `${when(y)} (Moon ${ordinal(y.countFromSun)} from the Sun's nakshatra).`);
-      bad.push(`Good work while ${y.name} yoga runs, ${span(y)} (Session 10).`);
+      bad.push(`Good work while ${y.name} yoga runs, ${span(y)}.`);
     }
   });
 
   (d.varaTithiNakshatra || []).forEach((c) => {
     const extra = c.especially ? `, above all ${c.especially}` : '';
     flag('red', 'Weekday, tithi and nakshatra', `${when(c)}: tithi ${c.tithiBase} with ${c.nakshatra} on this weekday. Avoid good work${extra}.`);
-    bad.push(`Good work${extra} while tithi ${c.tithiBase} and ${c.nakshatra} meet on this weekday, ${span(c)} (Session 10).`);
+    bad.push(`Good work${extra} while tithi ${c.tithiBase} and ${c.nakshatra} meet on this weekday, ${span(c)}.`);
   });
 
   (d.pushkarYogas || []).forEach((y) => flag('orange', `${y.name} yoga`, `${span(y)}: ${y.effect}`));
@@ -124,31 +124,31 @@ export const buildGuide = (d) => {
   const badYogas = (d.yogas || []).filter((y) => /inauspicious/i.test(y.nature || ''));
   if (badYogas.length) {
     flag('orange', 'Inauspicious yogas', badYogas.map((y) => `${y.name} till ${fmtOn(y.end, date)}`).join(', then '));
-    bad.push(`New work in ${badYogas.map((y) => y.name).join(' or ')} yoga (Session 6).`);
+    bad.push(`New work in ${badYogas.map((y) => y.name).join(' or ')} yoga.`);
   }
 
   (d.moonPanchak || []).forEach((p) => {
     flag('orange', 'Moon panchak', `${when(p)}: avoid cremation work and travel towards the south.`);
-    bad.push('Cremation work and travel towards the south: Moon panchak (Session 9).');
+    bad.push('Cremation work and travel towards the south: Moon panchak.');
   });
 
   if (d.baanPanchak) {
     const b = d.baanPanchak;
     const whenText = String(b.when || '').replace(/_/g, ' ');
     flag('orange', `${b.name} panchak`, `${whenText}: avoid ${b.avoid}.`);
-    bad.push(`${b.avoid[0].toUpperCase()}${b.avoid.slice(1)}: ${b.name} panchak, ${whenText} (Session 9).`);
+    bad.push(`${b.avoid[0].toUpperCase()}${b.avoid.slice(1)}: ${b.name} panchak, ${whenText}.`);
   }
 
   (d.badra || []).forEach((b) => {
     if (b.harmful) {
       flag('red', `Badra (${b.lok} lok)`, `${span(b)}: avoid shubh work.`);
-      bad.push(`Shubh work during Badra, ${span(b)} (Session 8).`);
+      bad.push(`Shubh work during Badra, ${span(b)}.`);
     }
   });
 
   (d.tithis || [])
     .filter((t) => t.group === 'Rikta')
-    .forEach((t) => bad.push(`New starts on ${t.name}, a Rikta tithi, till ${fmtOn(t.end, date)} (Session 2).`));
+    .forEach((t) => bad.push(`New starts on ${t.name}, a Rikta tithi, till ${fmtOn(t.end, date)}.`));
 
   if (d.abhijit?.avoid) bad.push('Abhijit muhurta: avoided on Wednesday.');
 
@@ -174,4 +174,120 @@ export const TONE = {
   red: { bg: '#fef2f2', fg: '#991b1b' },
   orange: { bg: '#fff7ed', fg: '#9a3412' },
   green: { bg: '#ecfdf5', fg: '#065f46' },
+};
+
+/** Clock text for minutes after midnight of the day (can run past 24h). */
+export const hmText = (min) => {
+  const m = Math.round(min);
+  const h = Math.floor(m / 60) % 24;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(((m % 60) + 60) % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+/**
+ * Sunrise-to-sunset plan: the day cut into blocks in time order.
+ * kind = 'avoid' (one or more bad periods, merged), 'good' (free) or 'best' (Abhijit, when usable).
+ * Periods that fall wholly outside the daytime are returned in `night`.
+ */
+export const dayPlan = (d) => {
+  const date = d.date;
+  const rise = minutesOf(d.sunrise, date);
+  const set = minutesOf(d.sunset, date);
+  const times = timesOfDay(d).map((t) => ({ ...t, a: minutesOf(t.start, date), b: minutesOf(t.end, date) }));
+  const clip = (t) => ({ ...t, a: Math.max(rise, t.a), b: Math.min(set, t.b) });
+
+  const bad = times.filter((t) => t.color !== 'green').map(clip).filter((t) => t.b > t.a).sort((x, y) => x.a - y.a);
+  const avoid = [];
+  bad.forEach((t) => {
+    const last = avoid[avoid.length - 1];
+    if (last && t.a <= last.b) {
+      last.b = Math.max(last.b, t.b);
+      if (!last.names.includes(t.k)) last.names.push(t.k);
+    } else avoid.push({ kind: 'avoid', a: t.a, b: t.b, names: [t.k] });
+  });
+
+  const blocks = [];
+  let cur = rise;
+  const pushGood = (a, b) => {
+    if (b - a < 3) return;
+    const abhijit = times.find((t) => t.k === 'Abhijit' && t.color === 'green');
+    if (abhijit && abhijit.a < b && abhijit.b > a) {
+      const ba = Math.max(a, abhijit.a);
+      const bb = Math.min(b, abhijit.b);
+      if (ba - a >= 3) blocks.push({ kind: 'good', a, b: ba, names: [] });
+      blocks.push({ kind: 'best', a: ba, b: bb, names: ['Abhijit muhurta'] });
+      if (b - bb >= 3) blocks.push({ kind: 'good', a: bb, b, names: [] });
+    } else blocks.push({ kind: 'good', a, b, names: [] });
+  };
+  avoid.forEach((p) => {
+    if (p.a > cur) pushGood(cur, p.a);
+    blocks.push(p);
+    cur = Math.max(cur, p.b);
+  });
+  if (set > cur) pushGood(cur, set);
+
+  // Long spans that stop shubh (good) work even outside the kaal periods: free time under them is routine-only.
+  const blockers = [];
+  const addBlocker = (p, name) => {
+    const a = Math.max(rise, minutesOf(p.start, date) ?? rise);
+    const b = Math.min(set, minutesOf(p.end, date) ?? set);
+    if (b > a) blockers.push({ a, b, name });
+  };
+  if (d.holashtak) blockers.push({ a: rise, b: set, name: 'Holashtak' });
+  const malefic = new Map((d.maleficNakshatras || []).map((m) => [m.nakshatra, m.planet]));
+  const grahan = new Set((d.grahanNakshatras || []).map((g) => g.nakshatra));
+  (d.nakshatras || []).forEach((n) => {
+    if (malefic.has(n.name)) addBlocker(n, `Moon in ${malefic.get(n.name)}'s nakshatra`);
+    else if (grahan.has(n.name)) addBlocker(n, 'Eclipse nakshatra');
+  });
+  (d.sunMoonYogas || []).filter((y) => y.name !== 'Ravi').forEach((y) => addBlocker(y, `${y.name} yoga`));
+  (d.varaTithiNakshatra || []).forEach((c) => addBlocker(c, 'Weekday + tithi + nakshatra'));
+
+  const split = [];
+  blocks.forEach((blk) => {
+    if (blk.kind === 'avoid') return split.push(blk);
+    const cuts = new Set([blk.a, blk.b]);
+    blockers.forEach((x) => [x.a, x.b].forEach((m) => m > blk.a && m < blk.b && cuts.add(m)));
+    const pts = [...cuts].sort((x, y) => x - y);
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const under = blockers.filter((x) => x.a < b && x.b > a).map((x) => x.name);
+      const piece = under.length ? { kind: 'okay', a, b, names: [...new Set(under)], abhijit: blk.kind === 'best' } : { ...blk, a, b };
+      const last = split[split.length - 1];
+      if (last && last.kind === piece.kind && last.kind !== 'avoid' && last.b === a && String(last.names) === String(piece.names)) last.b = b;
+      else split.push(piece);
+    }
+  });
+
+  const night = times.filter((t) => t.color !== 'green' && (t.b <= rise || t.a >= set));
+  return { rise, set, blocks: split, night };
+};
+
+/** "Right now" status for a plan, or null when `nowMin` is outside the daytime. */
+export const nowStatus = (plan, nowMin) => {
+  if (nowMin < plan.rise) return { kind: 'night', text: `Before sunrise. The day starts at ${hmText(plan.rise)}.` };
+  if (nowMin >= plan.set) return { kind: 'night', text: 'After sunset. Check tomorrow for good times.' };
+  const i = plan.blocks.findIndex((b) => nowMin >= b.a && nowMin < b.b);
+  if (i < 0) return null;
+  const b = plan.blocks[i];
+  if (b.kind === 'avoid') {
+    const next = plan.blocks.slice(i + 1).find((x) => x.kind !== 'avoid');
+    return {
+      kind: 'avoid',
+      text: `Avoid till ${hmText(b.b)} (${b.names.join(', ')}).`,
+      next: next ? `Next good time: ${hmText(next.a)}` : 'No more good time before sunset.',
+    };
+  }
+  if (b.kind === 'okay') {
+    const next = plan.blocks.slice(i + 1).find((x) => x.kind === 'good' || x.kind === 'best');
+    return {
+      kind: 'okay',
+      text: `Routine work only till ${hmText(b.b)} (${b.names.join(', ')}).`,
+      next: next ? `Next good time: ${hmText(next.a)}` : 'No clean time for important work before sunset.',
+    };
+  }
+  return {
+    kind: b.kind,
+    text: `${b.kind === 'best' ? 'Best time (Abhijit muhurta)' : 'Good time'} till ${hmText(b.b)}.`,
+  };
 };

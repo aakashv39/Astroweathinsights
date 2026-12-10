@@ -13,6 +13,7 @@ const appApi = axios.create({
 });
 
 const message = (err) =>
+  (err?.response?.status === 429 ? 'Too many searches in a short time. Please wait a minute and try again.' : '') ||
   err?.response?.data?.message ||
   (err?.code === 'ECONNABORTED' ? 'This is taking too long. Please try again.' : 'Could not load. Please try again.');
 
