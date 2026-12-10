@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import {
-    sendOtp, verifyOtp, setSession, getOtpProvider, isTestNumber, verifyFirebaseLogin,
+    sendOtp, verifyOtp, setSession, getOtpProvider, isTestNumber, verifyFirebaseLogin, verifyGoogleLogin,
 } from '../services/api';
-import { firebaseConfigured, sendPhoneCode, confirmPhoneCode } from '../services/firebasePhone';
+import { firebaseConfigured, sendPhoneCode, confirmPhoneCode, googleSignIn } from '../services/firebasePhone';
 
 const RESEND_SECONDS = 30;
 const RECAPTCHA_ID = 'login-recaptcha';
 
 /**
- * Two-step phone + OTP login. Same account as the mobile app (same phone number).
+ * Two-step phone + OTP login, or "Continue with Google". Same account as the mobile app
+ * (same phone number, or same Google email).
  * The SMS goes through the provider the admin setting picks, like the app:
  * Firebase phone auth, or MSG91 (server code). Tester numbers use the server code.
  * Props: open, onClose(), onSuccess(user), title?, subtitle?
@@ -88,6 +89,23 @@ const PhoneLoginModal = ({ open, onClose, onSuccess, title = 'Sign in', subtitle
         }
     };
 
+    const continueWithGoogle = async () => {
+        setError('');
+        setLoading(true);
+        try {
+            const idToken = await googleSignIn();
+            if (!idToken) return; // popup closed
+            const data = await verifyGoogleLogin(idToken);
+            setSession(data.access_token, data.user);
+            onSuccess?.(data.user);
+            onClose?.();
+        } catch (err) {
+            setError(err.message || 'Could not sign in with Google. Please try again.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const inputCls = 'w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all';
 
     return (
@@ -132,7 +150,20 @@ const PhoneLoginModal = ({ open, onClose, onSuccess, title = 'Sign in', subtitle
                             {loading ? 'Sending OTP...' : 'Send OTP'}
                         </button>
                     </form>
-                ) : (
+                ) : null}
+                {step === 'phone' && firebaseConfigured && (
+                    <>
+                        <div className="flex items-center gap-3 my-5 text-xs text-slate-400 uppercase tracking-widest">
+                            <span className="flex-1 h-px bg-slate-200" />or<span className="flex-1 h-px bg-slate-200" />
+                        </div>
+                        <button type="button" onClick={continueWithGoogle} disabled={loading}
+                            className="w-full border border-slate-300 bg-white text-slate-700 font-semibold py-3 rounded-lg hover:bg-slate-50 transition-all disabled:opacity-50 flex items-center justify-center gap-2">
+                            <Icon icon="logos:google-icon" className="text-lg" />
+                            Continue with Google
+                        </button>
+                    </>
+                )}
+                {step === 'otp' && (
                     <form onSubmit={submitOtp} className="space-y-4">
                         <input ref={otpInput} type="text" inputMode="numeric" autoComplete="one-time-code" required
                             placeholder="••••••" value={otp}

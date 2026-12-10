@@ -93,6 +93,12 @@ export const verifyFirebaseLogin = async (countryCode, contactNo, idToken) => {
     return response.data; // { access_token, token_type, user }
 };
 
+// "Continue with Google": same account as the app's Google login (matched by email).
+export const verifyGoogleLogin = async (idToken) => {
+    const response = await api.post('/auth/google/verify', { idToken });
+    return response.data; // { access_token, token_type, user }
+};
+
 // Paid reports of the signed-in user, bought on the website or in the app.
 export const getMyReports = async () => {
     const response = await api.get('/my-reports');

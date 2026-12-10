@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, func, select, update
 
 from app import schemas
 from app.db import mysql
@@ -78,6 +78,52 @@ async def get_or_create_customer(country_code: str, contact_no: str) -> schemas.
             password=hash_password(LARAVEL_DUMMY_PASSWORD),
             countryCode=country_code,
             country="india" if country_code == "+91" else None,
+            referral_token="",
+            referrer_id=0,
+            isActive=True,
+            isDelete=False,
+            created_at=now,
+            updated_at=now,
+        ))
+        user_id = result.inserted_primary_key[0]
+        await conn.execute(update(mysql.users).where(mysql.users.c.id == user_id).values(
+            referral_token="REF" + number_to_character_string(user_id)))
+        await conn.execute(mysql.user_roles.insert().values(
+            userId=user_id, roleId=mysql.CUSTOMER_ROLE_ID, created_at=now, updated_at=now))
+        await conn.execute(mysql.user_device_details.insert().values(
+            userId=user_id, appId="1", created_at=now, updated_at=now))
+
+        row = (await conn.execute(select(*_USER_COLUMNS).where(mysql.users.c.id == user_id))).first()
+        return _to_schema(row)
+
+
+async def get_or_create_customer_by_email(email: str, name: str = "") -> schemas.User:
+    """Google login: the customer with this email, or a new one like the app creates
+    for "Continue with Google" (UserController::addAppUser: email set, no phone)."""
+    from app.core.security import hash_password  # avoid import cycle
+
+    async with mysql.begin() as conn:
+        rows = (await conn.execute(
+            select(*_USER_COLUMNS, mysql.user_roles.c.roleId)
+            .select_from(mysql.users.outerjoin(
+                mysql.user_roles, mysql.user_roles.c.userId == mysql.users.c.id))
+            .where(func.lower(mysql.users.c.email) == email, _active())
+        )).all()
+
+        customer = next((r for r in rows if r._mapping["roleId"] == mysql.CUSTOMER_ROLE_ID), None)
+        if customer:
+            return _to_schema(customer)
+        if rows:
+            raise NotACustomerError()
+
+        now = mysql.utcnow()
+        result = await conn.execute(mysql.users.insert().values(
+            name=name or "",
+            contactNo=None,
+            email=email,
+            password=hash_password(LARAVEL_DUMMY_PASSWORD),
+            countryCode="+91",
+            country="india",
             referral_token="",
             referrer_id=0,
             isActive=True,

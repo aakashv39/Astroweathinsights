@@ -36,7 +36,7 @@ const Navbar = () => {
 
   const openAuthModal = () => setShowAuthModal(true);
 
-  const displayName = user?.name || (user?.contactNo ? `+${(user.countryCode || '+91').replace('+', '')} ${user.contactNo}` : 'User');
+  const displayName = user?.name || (user?.contactNo ? `+${(user.countryCode || '+91').replace('+', '')} ${user.contactNo}` : user?.email || 'User');
 
   const menuItems = [
     { label: 'Panchang', icon: 'ph:sun-fill', href: null, route: '/panchang' },

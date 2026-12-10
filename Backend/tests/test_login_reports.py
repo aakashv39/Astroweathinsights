@@ -156,3 +156,39 @@ def test_website_jobs_never_touch_app_orders(db, monkeypatch):
     run(report_jobs.generate_and_deliver("app_1"))  # direct call is a no-op too
     status = {r["order_id"]: r["report_status"] for r in run(_fetch_all(mysql.web_orders))}
     assert status == {"app_1": "pending", "app_2": "generating", "order_1": "pending"}
+
+
+# ── Continue with Google ──────────────────────────────────────────────────────
+
+def _google_token(pem, kid, email="Asha@Gmail.com", verified=True, name="Asha"):
+    now = int(time.time())
+    claims = {"iss": f"https://securetoken.google.com/{PROJECT}", "aud": PROJECT, "sub": "uid-g",
+              "iat": now, "exp": now + 3600, "auth_time": now, "email": email,
+              "email_verified": verified, "name": name,
+              "firebase": {"sign_in_provider": "google.com"}}
+    return jwt.encode(claims, pem, algorithm="RS256", headers={"kid": kid})
+
+
+def test_google_login_creates_then_reuses_the_customer_by_email(client, monkeypatch):
+    pem, pub = _keypair("g1")
+    _use_keys(monkeypatch, pub)
+    first = client.post("/auth/google/verify", json={"idToken": _google_token(pem, "g1")})
+    assert first.status_code == 200, first.text
+    user = first.json()["user"]
+    assert user["email"] == "asha@gmail.com" and user["name"] == "Asha" and user["contactNo"] is None
+    roles = run(_fetch_all(mysql.user_roles))
+    assert [(r["userId"], r["roleId"]) for r in roles] == [(user["id"], mysql.CUSTOMER_ROLE_ID)]
+
+    again = client.post("/auth/google/verify", json={"idToken": _google_token(pem, "g1", email="asha@gmail.com")})
+    assert again.json()["user"]["id"] == user["id"]
+    assert len(run(_fetch_all(mysql.users))) == 1
+    me = client.get("/users/me", headers={"Authorization": f"Bearer {again.json()['access_token']}"})
+    assert me.json()["email"] == "asha@gmail.com"
+
+
+def test_google_login_needs_a_verified_email(client, monkeypatch):
+    pem, pub = _keypair("g1")
+    _use_keys(monkeypatch, pub)
+    for token in (_google_token(pem, "g1", verified=False), _google_token(pem, "g1", email="")):
+        assert client.post("/auth/google/verify", json={"idToken": token}).status_code == 400
+    assert run(_fetch_all(mysql.users)) == []
