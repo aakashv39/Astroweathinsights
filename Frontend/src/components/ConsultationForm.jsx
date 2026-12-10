@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Icon } from '@iconify/react';
 import { useNavigate } from 'react-router-dom';
-import { submitConsultation, generateReport } from '../services/api';
+import { submitConsultation } from '../services/api';
 
 const ConsultationForm = () => {
     const navigate = useNavigate();
@@ -56,50 +56,15 @@ const ConsultationForm = () => {
             // 1. Submit to database (existing logic)
             await submitConsultation(formData);
 
-            // 2. Prepare data for PDF generation
-            const monthMap = {
-                'January': '01', 'February': '02', 'March': '03', 'April': '04',
-                'May': '05', 'June': '06', 'July': '07', 'August': '08',
-                'September': '09', 'October': '10', 'November': '11', 'December': '12'
-            };
-
-            const day = formData.birth_day.padStart(2, '0');
-            const month = monthMap[formData.birth_month];
-            const year = formData.birth_year;
-
-            // Format time: HH:MM
-            let hour = parseInt(formData.birth_hour);
-            if (formData.birth_period === 'PM' && hour !== 12) hour += 12;
-            if (formData.birth_period === 'AM' && hour === 12) hour = 0;
-            const timeStr = `${hour.toString().padStart(2, '0')}:${formData.birth_minutes}`;
-
-            const reportData = {
-                birth_date: `${year}-${month}-${day}`,
-                birth_time: timeStr,
-                lat: 28.6139, // Default for now, could be enhanced with geocoding
-                lon: 77.2090, // Default for now
-                timezone: "+05:30", // Default for now
-                target_year: 2025,
-                client_name: `${formData.first_name} ${formData.last_name}`
-            };
-
-            // 3. Generate and Download PDF
-            const blob = await generateReport(reportData);
-            const url = window.URL.createObjectURL(new Blob([blob]));
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', `Varshphal_Report_${formData.first_name}.pdf`);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-
-            setStatus({ type: 'success', message: 'Report generated and downloaded successfully!' });
+            // Reports are paid products now: send the user to pick one
+            // (the PDF is generated after payment and emailed).
+            setStatus({ type: 'success', message: 'Your details are saved. Choose a report to receive your PDF by email.' });
             setTimeout(() => {
-                navigate('/');
-            }, 5000);
+                navigate('/#pricing');
+            }, 2500);
         } catch (err) {
             console.error('Submit error:', err);
-            setStatus({ type: 'error', message: err.message || 'Failed to generate report. Please try again.' });
+            setStatus({ type: 'error', message: err.message || 'Failed to save your details. Please try again.' });
         } finally {
             setIsLoading(false);
         }
@@ -345,7 +310,7 @@ const ConsultationForm = () => {
                             </>
                         ) : (
                             <>
-                                <span>Generate Premium Report</span>
+                                <span>Save &amp; Choose Report</span>
                                 <Icon icon="ph:arrow-right-bold" className="text-xl group-hover:translate-x-1 transition-transform text-amber-500" />
                             </>
                         )}

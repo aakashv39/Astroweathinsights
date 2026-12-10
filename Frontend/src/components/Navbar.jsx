@@ -1,90 +1,42 @@
 import React, { useState, useEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { Link } from 'react-router-dom';
-import { login, signup, getMe } from '../services/api';
+import { getMe, setSession, AUTH_EVENT } from '../services/api';
+import PhoneLoginModal from './PhoneLoginModal';
+import MyReportsModal from './MyReportsModal';
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [authMode, setAuthMode] = useState('login'); // 'login' or 'signup'
   const [user, setUser] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-
-  // Form State
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [showReports, setShowReports] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
+    const loadUser = () => {
+      if (!localStorage.getItem('token')) {
+        setUser(null);
+        return;
+      }
       getMe().then(setUser).catch(() => {
         localStorage.removeItem('token');
         setUser(null);
       });
-    }
+    };
+    loadUser();
+    // Login/logout from anywhere (e.g. the checkout on the Pricing section).
+    const onAuthChanged = (e) => (e.detail?.user ? setUser(e.detail.user) : loadUser());
+    window.addEventListener(AUTH_EVENT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_EVENT, onAuthChanged);
   }, []);
 
-  const resetForm = () => {
-    setEmail('');
-    setPassword('');
-    setFullName('');
-    setPhoneNumber('');
-    setError('');
-    setSuccess('');
-  };
-
-  const handleAuth = async (e) => {
-    e.preventDefault();
-    setError('');
-    setSuccess('');
-    setIsLoading(true);
-
-    try {
-      if (authMode === 'login') {
-        const data = await login(email, password);
-        localStorage.setItem('token', data.access_token);
-        const userData = await getMe();
-        setUser(userData);
-        setSuccess('Login successful! Welcome back.');
-        setTimeout(() => {
-          setShowAuthModal(false);
-          resetForm();
-        }, 1000);
-      } else {
-        await signup(email, password, fullName, phoneNumber);
-        setSuccess('Account created! Logging you in...');
-        // Auto login after signup
-        const data = await login(email, password);
-        localStorage.setItem('token', data.access_token);
-        const userData = await getMe();
-        setUser(userData);
-        setTimeout(() => {
-          setShowAuthModal(false);
-          resetForm();
-        }, 1500);
-      }
-    } catch (err) {
-      console.error(err);
-      setError(err.message || 'Authentication failed. Please check your credentials.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleLogout = () => {
-    localStorage.removeItem('token');
+    setSession(null);
     setUser(null);
   };
 
-  const openAuthModal = (mode) => {
-    setAuthMode(mode);
-    resetForm();
-    setShowAuthModal(true);
-  };
+  const openAuthModal = () => setShowAuthModal(true);
+
+  const displayName = user?.name || (user?.contactNo ? `+${(user.countryCode || '+91').replace('+', '')} ${user.contactNo}` : 'User');
 
   const menuItems = [
     { label: 'Panchang', icon: 'ph:sun-fill', href: null, route: '/panchang' },
@@ -142,17 +94,20 @@ const Navbar = () => {
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full bg-slate-50 border border-slate-100">
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
-                    {user.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'}
+                    {user.name ? user.name.charAt(0).toUpperCase() : <Icon icon="ph:user-bold" />}
                   </div>
-                  <span className="text-xs font-bold text-slate-700">{user.full_name?.split(' ')[0] || 'User'}</span>
+                  <span className="text-xs font-bold text-slate-700">{user.name ? user.name.split(' ')[0] : displayName}</span>
                 </div>
+                <button onClick={() => setShowReports(true)} className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all" title="My reports">
+                  <Icon icon="ph:file-text-bold" />
+                </button>
                 <button onClick={handleLogout} className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all" title="Logout">
                   <Icon icon="ph:sign-out-bold" />
                 </button>
               </div>
             ) : (
               <button
-                onClick={() => openAuthModal('login')}
+                onClick={openAuthModal}
                 className="bg-gradient-to-r from-amber-500 to-amber-600 text-white px-6 py-2 rounded-full font-bold text-sm hover:opacity-90 transition-all shadow-lg shadow-amber-300/50 flex items-center gap-2"
               >
                 <Icon icon="ph:user-circle-fill" className="text-base" />
@@ -209,161 +164,32 @@ const Navbar = () => {
 
             <div className="h-px bg-slate-100 my-2"></div>
 
+            {user && (
+              <button onClick={() => { setShowReports(true); setIsOpen(false); }} className="flex items-center justify-center p-3 text-amber-700 font-bold bg-amber-50 rounded-xl">
+                <Icon icon="ph:file-text-bold" className="mr-2 text-lg" />
+                My reports
+              </button>
+            )}
             {user ? (
               <button onClick={() => { handleLogout(); setIsOpen(false); }} className="flex items-center justify-center p-3 text-red-500 font-bold bg-red-50 rounded-xl">
                 Logout
               </button>
             ) : (
-              <div className="grid grid-cols-2 gap-3">
-                <button onClick={() => { openAuthModal('login'); setIsOpen(false); }} className="p-3 text-slate-600 font-bold bg-slate-50 rounded-xl hover:bg-slate-100">
-                  Sign In
-                </button>
-                <button onClick={() => { openAuthModal('signup'); setIsOpen(false); }} className="p-3 text-white font-bold bg-amber-600 rounded-xl hover:bg-amber-700 shadow-lg shadow-amber-200">
-                  Sign Up
-                </button>
-              </div>
+              <button onClick={() => { openAuthModal(); setIsOpen(false); }} className="p-3 text-white font-bold bg-amber-600 rounded-xl hover:bg-amber-700 shadow-lg shadow-amber-200">
+                Sign In with Mobile
+              </button>
             )}
           </div>
         )}
       </nav>
 
-      {/* Auth Modal */}
-      {showAuthModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl w-full max-w-md p-8 relative shadow-2xl transform transition-all animate-slideUp">
-            <button
-              onClick={() => { setShowAuthModal(false); resetForm(); }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
-              disabled={isLoading}
-            >
-              <Icon icon="ph:x-circle-fill" className="text-2xl" />
-            </button>
-
-            {/* Header with Icon */}
-            <div className="text-center mb-6">
-              <div className="w-16 h-16 bg-gradient-to-br from-amber-400 to-amber-600 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
-                <Icon icon={authMode === 'login' ? "ph:sign-in-bold" : "ph:user-plus-bold"} className="text-white text-2xl" />
-              </div>
-              <h2 className="text-2xl font-bold text-slate-800">
-                {authMode === 'login' ? 'Welcome Back' : 'Create Account'}
-              </h2>
-              <p className="text-slate-500 text-sm mt-1">
-                {authMode === 'login' ? 'Sign in to access your account' : 'Join us for cosmic insights'}
-              </p>
-            </div>
-
-            {/* Success Message */}
-            {success && (
-              <div className="flex items-center gap-2 text-green-600 text-sm text-center mb-4 bg-green-50 p-3 rounded-lg border border-green-200">
-                <Icon icon="ph:check-circle-fill" className="text-xl flex-shrink-0" />
-                <span>{success}</span>
-              </div>
-            )}
-
-            {/* Error Message */}
-            {error && (
-              <div className="flex items-center gap-2 text-red-600 text-sm text-center mb-4 bg-red-50 p-3 rounded-lg border border-red-200">
-                <Icon icon="ph:warning-circle-fill" className="text-xl flex-shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleAuth} className="space-y-4">
-              {authMode === 'signup' && (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 mb-1">Full Name</label>
-                    <div className="relative">
-                      <Icon icon="ph:user" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Enter your full name"
-                        className="w-full border border-slate-300 rounded-lg pl-10 pr-4 py-2.5 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        disabled={isLoading}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 mb-1">Phone Number</label>
-                    <div className="relative">
-                      <Icon icon="ph:phone" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="tel"
-                        placeholder="Enter your phone number"
-                        className="w-full border border-slate-300 rounded-lg pl-10 pr-4 py-2.5 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
-                        value={phoneNumber}
-                        onChange={(e) => setPhoneNumber(e.target.value)}
-                        disabled={isLoading}
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
-              <div>
-                <label className="block text-sm font-medium text-slate-600 mb-1">Email Address</label>
-                <div className="relative">
-                  <Icon icon="ph:envelope" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="email"
-                    required
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    className="w-full border border-slate-300 rounded-lg pl-10 pr-4 py-2.5 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={isLoading}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-600 mb-1">Password</label>
-                <div className="relative">
-                  <Icon icon="ph:lock-key" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="password"
-                    required
-                    placeholder="••••••••"
-                    autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-                    className="w-full border border-slate-300 rounded-lg pl-10 pr-4 py-2.5 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    disabled={isLoading}
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full bg-gradient-to-r from-amber-500 to-amber-700 text-white font-bold py-3 rounded-lg shadow-lg hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {isLoading ? (
-                  <>
-                    <Icon icon="ph:circle-notch" className="text-xl animate-spin" />
-                    <span>{authMode === 'login' ? 'Signing In...' : 'Creating Account...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Icon icon={authMode === 'login' ? "ph:sign-in-bold" : "ph:user-plus-bold"} className="text-xl" />
-                    <span>{authMode === 'login' ? 'Sign In' : 'Sign Up'}</span>
-                  </>
-                )}
-              </button>
-            </form>
-
-            <div className="mt-6 text-center text-sm text-slate-500">
-              {authMode === 'login' ? (
-                <>Don't have an account? <button onClick={() => { setAuthMode('signup'); setError(''); setSuccess(''); }} className="text-amber-600 font-bold hover:underline" disabled={isLoading}>Sign Up</button></>
-              ) : (
-                <>Already have an account? <button onClick={() => { setAuthMode('login'); setError(''); setSuccess(''); }} className="text-amber-600 font-bold hover:underline" disabled={isLoading}>Log In</button></>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Auth Modal: phone OTP, same account as the mobile app */}
+      <PhoneLoginModal
+        open={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        onSuccess={setUser}
+      />
+      <MyReportsModal open={showReports && !!user} onClose={() => setShowReports(false)} />
 
       {/* CSS for animations */}
       <style>{`

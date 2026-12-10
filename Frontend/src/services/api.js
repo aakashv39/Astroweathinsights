@@ -50,8 +50,11 @@ api.interceptors.response.use(
     (error) => {
         if (error.response) {
             // Server responded with error status
-            const message = error.response.data?.detail || 'An error occurred';
-            error.message = message;
+            const detail = error.response.data?.detail;
+            // FastAPI validation errors arrive as a list of { msg, loc }.
+            error.message = Array.isArray(detail)
+                ? detail.map(d => d.msg?.replace(/^Value error, /, '')).filter(Boolean).join('. ')
+                : (detail || 'An error occurred');
         } else if (error.request) {
             // Request was made but no response received
             error.message = 'Unable to connect to server. Please check your connection.';
@@ -60,28 +63,47 @@ api.interceptors.response.use(
     }
 );
 
-export const login = async (email, password) => {
-    // FastAPI expects form-data for OAuth2PasswordRequestForm 
-    const formData = new URLSearchParams();
-    formData.append('username', email);
-    formData.append('password', password);
+// ── Auth: phone OTP (same account as the mobile app) ──────────────────────────
+export const AUTH_EVENT = 'auth-changed';
 
-    const response = await api.post('/token', formData, {
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-        },
-    });
+export const sendOtp = async (countryCode, contactNo) => {
+    const response = await api.post('/auth/otp/send', { countryCode, contactNo });
     return response.data;
 };
 
-export const signup = async (email, password, fullName, phoneNumber) => {
-    const response = await api.post('/signup', {
-        email,
-        password,
-        full_name: fullName,
-        phone_number: phoneNumber || null,
-    });
+export const verifyOtp = async (countryCode, contactNo, otp) => {
+    const response = await api.post('/auth/otp/verify', { countryCode, contactNo, otp });
+    return response.data; // { access_token, token_type, user }
+};
+
+// Which SMS provider to use ('firebase' | 'msg91'); the admin setting shared with the app.
+export const getOtpProvider = async () => {
+    const response = await api.get('/auth/otp/config');
+    return response.data.provider;
+};
+
+// Tester numbers always use the server's fixed code (msg91 flow, no SMS).
+export const isTestNumber = async (countryCode, contactNo) => {
+    const response = await api.post('/auth/otp/check', { countryCode, contactNo });
+    return Boolean(response.data.testNumber);
+};
+
+export const verifyFirebaseLogin = async (countryCode, contactNo, idToken) => {
+    const response = await api.post('/auth/firebase/verify', { countryCode, contactNo, idToken });
+    return response.data; // { access_token, token_type, user }
+};
+
+// Paid reports of the signed-in user, bought on the website or in the app.
+export const getMyReports = async () => {
+    const response = await api.get('/my-reports');
     return response.data;
+};
+
+// Store/clear the session and tell other components (Navbar, Pricing, ...).
+export const setSession = (token, user = null) => {
+    if (token) localStorage.setItem('token', token);
+    else localStorage.removeItem('token');
+    window.dispatchEvent(new CustomEvent(AUTH_EVENT, { detail: { user } }));
 };
 
 export const getMe = async () => {
@@ -89,11 +111,12 @@ export const getMe = async () => {
     return response.data;
 };
 
-export const createOrder = async (amount, birthDetails = null) => {
+// The server sets the price from `product` (bnn_report | varshphal_report | consultation).
+export const createOrder = async (product, birthDetails = null, deliveryEmail = null) => {
     const response = await api.post('/create-order', {
-        amount,
-        currency: "INR",
+        product,
         birth_details: birthDetails,
+        delivery_email: deliveryEmail,
     });
     return response.data;
 };
@@ -126,11 +149,9 @@ export const sendChatbotMessage = async (message) => {
     return response.data;
 };
 
-export const generateReport = async (data) => {
-    const response = await api.post('/generate-report', data, {
-        responseType: 'blob' // Important for PDF
-    });
-    return response.data;
+export const searchPlace = async (q) => {
+    const response = await api.get('/geocode', { params: { q } });
+    return response.data; // [{ name, lat, lon }]
 };
 
 export const getTradingInsights = async () => {

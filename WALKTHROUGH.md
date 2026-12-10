@@ -1,5 +1,8 @@
 # AstroTech Wealth - Codebase Walkthrough
 
+> **Outdated.** This file predates Astrotechengine, Panchang, Astro Lab and the
+> paid-report flow. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for current docs.
+
 This document provides a high-level overview of the AstroTech Wealth application, explaining the architecture, key directories, and core functionalities of both the Backend and Frontend.
 
 ## 🏗 Project Structure
