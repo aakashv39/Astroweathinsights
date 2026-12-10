@@ -1,9 +1,7 @@
 fastapi
 uvicorn
-motor
 pydantic
 email-validator
-passlib[bcrypt]
 bcrypt>=4.3.0
 python-jose[cryptography]
 python-multipart
@@ -11,6 +9,7 @@ razorpay
 python-dotenv
 pyswisseph
 reportlab
-certifi
-dnspython
 httpx
+pymeeus
+sqlalchemy[asyncio]>=2.0
+aiomysql

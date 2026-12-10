@@ -1,5 +1,8 @@
 # Microservices API & URL Documentation
 
+> **Outdated.** See [docs/API_REFERENCE.md](docs/API_REFERENCE.md) for the
+> endpoint list generated from code.
+
 ## Deployed Service URLs (example, replace with actual Railway URLs after deployment)
 
 - Backend: https://your-backend-service.up.railway.app

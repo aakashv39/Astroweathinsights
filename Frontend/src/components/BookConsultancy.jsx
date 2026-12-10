@@ -192,7 +192,7 @@ const BookConsultancy = () => {
         setIsLoading(true);
 
         try {
-            const order = await createOrder(CONSULTATION_PRICE);
+            const order = await createOrder('consultation'); // price is set by the server
 
             const options = {
                 key: import.meta.env.VITE_RAZORPAY_KEY_ID,

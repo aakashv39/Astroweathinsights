@@ -2,25 +2,25 @@ import React, { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { createOrder, verifyPayment, getReportStatus, downloadReport } from '../services/api';
+import { createOrder, verifyPayment, getReportStatus, downloadReport, getMe, AUTH_EVENT } from '../services/api';
+import PhoneLoginModal from './PhoneLoginModal';
+import ReportCheckoutModal from './ReportCheckoutModal';
 
-const REPORT_PLAN_NAME = "Report Generation";
+// Plans that produce an emailed PDF report, keyed by the backend product id.
+const REPORT_TITLES = {
+    bnn_report: 'Your Birth Details — BNN Report',
+    varshphal_report: 'Your Birth Details — Varshaphal Report',
+};
 
 const Pricing = () => {
     const navigate = useNavigate();
+    const [user, setUser] = useState(null);
     const [loadingPlan, setLoadingPlan] = useState(null);
     const [paymentStatus, setPaymentStatus] = useState({ show: false, success: false, message: '' });
-    const [showBirthForm, setShowBirthForm] = useState(false);
-    const [birthFormData, setBirthFormData] = useState({
-        client_name: '',
-        birth_date: '',
-        birth_time: '',
-        lat: '',
-        lon: '',
-        timezone: '+05:30',
-        target_year: String(new Date().getFullYear()),
-    });
-    const [reportOrderId, setReportOrderId] = useState(null);
+    const [showLogin, setShowLogin] = useState(false);
+    const [pendingPlan, setPendingPlan] = useState(null); // plan to continue with after login
+    const [checkoutPlan, setCheckoutPlan] = useState(null); // report plan whose form is open
+    const [reportOrder, setReportOrder] = useState(null); // { orderId, email, planName }
     const [reportStatus, setReportStatus] = useState(null);
     const [downloadingReport, setDownloadingReport] = useState(false);
 
@@ -37,45 +37,70 @@ const Pricing = () => {
         }
     }, []);
 
+    // Track the signed-in user (login can happen here or in the Navbar).
+    useEffect(() => {
+        const load = () => {
+            if (!localStorage.getItem('token')) { setUser(null); return; }
+            getMe().then(setUser).catch(() => setUser(null));
+        };
+        load();
+        const onAuth = (e) => (e.detail?.user ? setUser(e.detail.user) : load());
+        window.addEventListener(AUTH_EVENT, onAuth);
+        return () => window.removeEventListener(AUTH_EVENT, onAuth);
+    }, []);
+
     const showStatus = (success, message) => {
         setPaymentStatus({ show: true, success, message });
         setTimeout(() => setPaymentStatus({ show: false, success: false, message: '' }), 5000);
     };
 
-    // Poll report generation status once a report purchase has been paid for.
+    // After payment, follow the report until it has been emailed (or failed).
     useEffect(() => {
-        if (!reportOrderId) return;
-        const interval = setInterval(async () => {
+        if (!reportOrder) return;
+        let stopped = false;
+        const poll = async () => {
             try {
-                const status = await getReportStatus(reportOrderId);
+                const status = await getReportStatus(reportOrder.orderId);
+                if (stopped) return;
                 setReportStatus(status);
-                if (status.report_status === 'ready' || status.report_status === 'failed') {
+                if (status.report_status === 'emailed' || status.report_status === 'failed') {
                     clearInterval(interval);
                 }
-            } catch (err) {
+            } catch {
                 // transient network error, keep polling
             }
-        }, 4000);
-        return () => clearInterval(interval);
-    }, [reportOrderId]);
+        };
+        const interval = setInterval(poll, 3000);
+        poll();
+        return () => { stopped = true; clearInterval(interval); };
+    }, [reportOrder]);
 
     const handleDownloadReport = async () => {
-        if (!reportOrderId) return;
+        if (!reportOrder) return;
         setDownloadingReport(true);
         try {
-            const blob = await downloadReport(reportOrderId);
-            const url = window.URL.createObjectURL(new Blob([blob]));
+            const blob = await downloadReport(reportOrder.orderId);
+            const url = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
             const link = document.createElement('a');
             link.href = url;
-            link.setAttribute('download', `Varshphal_Report_${reportOrderId}.pdf`);
+            link.setAttribute('download', `${reportOrder.planName.replace(/\s+/g, '_')}_${reportOrder.orderId}.pdf`);
             document.body.appendChild(link);
             link.click();
             link.remove();
+            window.URL.revokeObjectURL(url);
         } catch (err) {
             showStatus(false, err.message || 'Failed to download report.');
         } finally {
             setDownloadingReport(false);
         }
+    };
+
+    const startPlan = (plan) => {
+        if (plan.product && REPORT_TITLES[plan.product]) {
+            setCheckoutPlan(plan);
+            return;
+        }
+        handlePayment(plan);
     };
 
     const handleGetStartedClick = (plan) => {
@@ -84,51 +109,47 @@ const Pricing = () => {
             navigate(plan.navigateTo);
             return;
         }
-        if (plan.name === REPORT_PLAN_NAME) {
-            setShowBirthForm(true);
+        if (!localStorage.getItem('token')) {
+            setPendingPlan(plan);
+            setShowLogin(true);
             return;
         }
-        handlePayment(plan.price, plan.name);
+        startPlan(plan);
     };
 
-    const handleBirthFormChange = (e) => {
-        const { name, value } = e.target;
-        setBirthFormData(prev => ({ ...prev, [name]: value }));
+    const handleLoggedIn = (loggedInUser) => {
+        setUser(loggedInUser);
+        if (pendingPlan) {
+            const plan = pendingPlan;
+            setPendingPlan(null);
+            startPlan(plan);
+        }
     };
 
-    const handleBirthFormSubmit = (e) => {
-        e.preventDefault();
-        const birthDetails = {
-            client_name: birthFormData.client_name,
-            birth_date: birthFormData.birth_date,
-            birth_time: birthFormData.birth_time,
-            lat: parseFloat(birthFormData.lat),
-            lon: parseFloat(birthFormData.lon),
-            timezone: birthFormData.timezone,
-            target_year: parseInt(birthFormData.target_year, 10),
-        };
-        setShowBirthForm(false);
-        handlePayment(499, REPORT_PLAN_NAME, birthDetails);
+    const handleCheckoutSubmit = ({ birthDetails, email }) => {
+        const plan = checkoutPlan;
+        setCheckoutPlan(null);
+        handlePayment(plan, birthDetails, email);
     };
 
-    const handlePayment = async (amount, planName, birthDetails = null) => {
-        const token = localStorage.getItem('token');
-        if (!token) {
-            showStatus(false, 'Please sign in to purchase a plan');
+    const handlePayment = async (plan, birthDetails = null, email = null) => {
+        if (!localStorage.getItem('token')) {
+            setPendingPlan(plan);
+            setShowLogin(true);
             return;
         }
 
-        setLoadingPlan(planName);
+        setLoadingPlan(plan.name);
 
         try {
-            const order = await createOrder(amount, birthDetails);
+            const order = await createOrder(plan.product, birthDetails, email);
 
             const options = {
                 key: import.meta.env.VITE_RAZORPAY_KEY_ID,
                 amount: order.amount,
                 currency: order.currency,
                 name: "AstroTech Wealth",
-                description: `Purchase ${planName}`,
+                description: `Purchase ${plan.name}`,
                 order_id: order.id,
                 handler: async function (response) {
                     try {
@@ -138,13 +159,18 @@ const Pricing = () => {
                             razorpay_signature: response.razorpay_signature
                         });
                         if (birthDetails) {
-                            setReportOrderId(verify.order_id || response.razorpay_order_id);
-                            setReportStatus({ payment_status: 'paid', report_status: 'generating' });
+                            setReportStatus(null);
+                            setReportOrder({
+                                orderId: verify.order_id || response.razorpay_order_id,
+                                email: verify.delivery_email || email,
+                                planName: plan.name,
+                            });
                         } else {
                             showStatus(true, verify.message || 'Payment successful! Thank you for your purchase.');
                         }
-                    } catch (err) {
-                        showStatus(false, 'Payment verification failed. Please contact support.');
+                    } catch {
+                        // The Razorpay webhook still confirms the payment server-side.
+                        showStatus(false, 'We could not confirm your payment yet. If you were charged, your report will still be emailed.');
                     }
                     setLoadingPlan(null);
                 },
@@ -154,9 +180,9 @@ const Pricing = () => {
                     }
                 },
                 prefill: {
-                    name: "",
-                    email: "",
-                    contact: ""
+                    name: birthDetails?.client_name || user?.name || "",
+                    email: email || user?.email || "",
+                    contact: user?.contactNo ? `${user.countryCode || '+91'}${user.contactNo}` : ""
                 },
                 theme: {
                     color: "#d97706"
@@ -193,6 +219,7 @@ const Pricing = () => {
     const plans = [
         {
             name: "Report Generation",
+            product: "varshphal_report",
             icon: "ph:file-pdf-fill",
             price: 499,
             period: "/report",
@@ -203,6 +230,7 @@ const Pricing = () => {
         },
         {
             name: "Expert Consultancy",
+            product: "consultation",
             icon: "ph:video-camera-fill",
             price: 2999,
             period: "/session",
@@ -213,11 +241,12 @@ const Pricing = () => {
         },
         {
             name: "BNN Report",
+            product: "bnn_report",
             icon: "ph:compass-bold",
             price: 999,
             period: "/report",
             description: "Precision predictions using the Bhrigu Nandi Nadi method, revealing key life events and their exact timing.",
-            features: ['Life Event Timing', 'Nadi Predictions', 'Karmic Insights'],
+            features: ['Life Event Timing', 'Nadi Predictions', 'Karmic Insights', 'PDF Emailed Instantly'],
             popular: false,
             locked: false
         },
@@ -269,97 +298,66 @@ const Pricing = () => {
                 </div>
             )}
 
-            {/* Birth Details Modal (Report Generation purchase) */}
-            {showBirthForm && (
-                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4">
-                    <motion.div
-                        initial={{ opacity: 0, y: 20, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        className="w-full max-w-lg bg-white rounded-3xl shadow-2xl p-8 relative"
-                    >
-                        <button onClick={() => setShowBirthForm(false)} className="absolute top-5 right-5 text-slate-400 hover:text-slate-700 transition-colors">
-                            <Icon icon="ph:x-bold" className="text-xl" />
-                        </button>
-                        <h3 className="text-2xl font-serif font-bold text-slate-900 mb-2">Your Birth Details</h3>
-                        <p className="text-sm text-slate-500 mb-6">Needed to generate your precise Varshaphal report.</p>
-                        <form onSubmit={handleBirthFormSubmit} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-widest">Full Name</label>
-                                <input type="text" name="client_name" required value={birthFormData.client_name} onChange={handleBirthFormChange}
-                                    className="w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Arjun Sharma" />
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-widest">Birth Date</label>
-                                    <input type="date" name="birth_date" required value={birthFormData.birth_date} onChange={handleBirthFormChange}
-                                        className="w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-widest">Birth Time</label>
-                                    <input type="time" name="birth_time" required value={birthFormData.birth_time} onChange={handleBirthFormChange}
-                                        className="w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-3 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-widest">Latitude</label>
-                                    <input type="number" step="any" name="lat" required value={birthFormData.lat} onChange={handleBirthFormChange}
-                                        className="w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="28.6139" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-widest">Longitude</label>
-                                    <input type="number" step="any" name="lon" required value={birthFormData.lon} onChange={handleBirthFormChange}
-                                        className="w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="77.2090" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-widest">Timezone</label>
-                                    <input type="text" name="timezone" required value={birthFormData.timezone} onChange={handleBirthFormChange}
-                                        className="w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="+05:30" />
-                                </div>
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-widest">Report Year</label>
-                                <input type="number" name="target_year" required value={birthFormData.target_year} onChange={handleBirthFormChange}
-                                    className="w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500" />
-                            </div>
-                            <button type="submit" className="w-full mt-2 bg-slate-900 text-white font-bold py-4 rounded-xl hover:bg-slate-800 transition-all flex items-center justify-center gap-2">
-                                <span>Continue to Payment</span>
-                                <Icon icon="ph:arrow-right-bold" />
-                            </button>
-                        </form>
-                    </motion.div>
-                </div>
-            )}
+            {/* Login (phone OTP) before checkout */}
+            <PhoneLoginModal
+                open={showLogin}
+                onClose={() => { setShowLogin(false); }}
+                onSuccess={handleLoggedIn}
+                title="Sign in to continue"
+                subtitle="Use your mobile number. Your purchase is saved to the same account as the AstroTech Wealth app."
+            />
 
-            {/* Report Generation Status Panel */}
-            {reportOrderId && reportStatus && (
-                <div className="fixed bottom-6 right-6 z-[250] w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-100 p-6">
-                    {reportStatus.report_status === 'ready' ? (
+            {/* Birth details + email for report plans */}
+            <ReportCheckoutModal
+                open={!!checkoutPlan}
+                product={checkoutPlan?.product}
+                title={checkoutPlan ? REPORT_TITLES[checkoutPlan.product] : ''}
+                price={checkoutPlan?.price || 0}
+                defaultEmail={user?.email || ''}
+                onClose={() => setCheckoutPlan(null)}
+                onSubmit={handleCheckoutSubmit}
+            />
+
+            {/* Report delivery status after payment */}
+            {reportOrder && (
+                <div className="fixed bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-[250] sm:w-full sm:max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-100 p-6">
+                    <button onClick={() => { setReportOrder(null); setReportStatus(null); }} aria-label="Close"
+                        className="absolute top-3 right-3 text-slate-300 hover:text-slate-600">
+                        <Icon icon="ph:x-bold" />
+                    </button>
+                    {reportStatus?.report_status === 'emailed' ? (
                         <>
-                            <div className="flex items-center gap-3 mb-3">
-                                <Icon icon="ph:check-circle-fill" className="text-2xl text-emerald-500" />
-                                <h4 className="font-bold text-slate-900">Your report is ready</h4>
+                            <div className="flex items-center gap-3 mb-2">
+                                <Icon icon="ph:envelope-simple-open-fill" className="text-2xl text-emerald-500" />
+                                <h4 className="font-bold text-slate-900">Report sent!</h4>
                             </div>
-                            <button onClick={handleDownloadReport} disabled={downloadingReport}
-                                className="w-full bg-amber-500 text-white font-bold py-3 rounded-xl hover:bg-amber-600 transition-all disabled:opacity-60 flex items-center justify-center gap-2">
-                                <Icon icon={downloadingReport ? "ph:circle-notch-bold" : "ph:download-simple-bold"} className={downloadingReport ? "animate-spin" : ""} />
-                                <span>{downloadingReport ? 'Downloading...' : 'Download Your Report'}</span>
-                            </button>
+                            <p className="text-sm text-slate-500">
+                                Your {reportOrder.planName} has been emailed to <strong className="text-slate-700">{reportOrder.email}</strong>. Check your inbox (and spam folder).
+                            </p>
                         </>
-                    ) : reportStatus.report_status === 'failed' ? (
+                    ) : reportStatus?.report_status === 'failed' ? (
                         <>
                             <div className="flex items-center gap-3 mb-2">
                                 <Icon icon="ph:warning-circle-fill" className="text-2xl text-red-500" />
-                                <h4 className="font-bold text-slate-900">Generation failed</h4>
+                                <h4 className="font-bold text-slate-900">Delivery problem</h4>
                             </div>
-                            <p className="text-sm text-slate-500">{reportStatus.error || 'Please contact support with your order details.'}</p>
+                            <p className="text-sm text-slate-500 mb-3">
+                                {reportStatus.error || 'Please contact support with your order details.'} Order: {reportOrder.orderId}
+                            </p>
+                            <button onClick={handleDownloadReport} disabled={downloadingReport}
+                                className="w-full bg-amber-500 text-white font-bold py-3 rounded-xl hover:bg-amber-600 transition-all disabled:opacity-60 flex items-center justify-center gap-2">
+                                <Icon icon={downloadingReport ? "ph:circle-notch-bold" : "ph:download-simple-bold"} className={downloadingReport ? "animate-spin" : ""} />
+                                <span>{downloadingReport ? 'Downloading...' : 'Try downloading it here'}</span>
+                            </button>
                         </>
                     ) : (
-                        <div className="flex items-center gap-3">
-                            <Icon icon="ph:circle-notch-bold" className="text-2xl text-amber-500 animate-spin" />
+                        <div className="flex items-start gap-3">
+                            <Icon icon="ph:circle-notch-bold" className="text-2xl text-amber-500 animate-spin flex-shrink-0 mt-0.5" />
                             <div>
-                                <h4 className="font-bold text-slate-900">Generating your report...</h4>
-                                <p className="text-xs text-slate-500">This can take a minute. Feel free to keep browsing.</p>
+                                <h4 className="font-bold text-slate-900">Payment received</h4>
+                                <p className="text-sm text-slate-500">
+                                    Your {reportOrder.planName} is being prepared and will be emailed to <strong className="text-slate-700">{reportOrder.email}</strong> within a minute or two.
+                                </p>
                             </div>
                         </div>
                     )}

@@ -1,4 +1,4 @@
-swisseph
+pyswisseph
 pytz
 fastapi
 uvicorn
