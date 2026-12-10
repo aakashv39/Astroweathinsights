@@ -279,7 +279,7 @@ const TodayPanchang = () => {
             </div>
 
             <p className="mt-4 mx-1 text-[11px] text-slate-500 leading-normal">
-              As per our Panchang &amp; Muhurat notes (Sessions 1–10). Lahiri ayanamsa.
+              Based on traditional Panchang rules. Lahiri ayanamsa.
             </p>
           </>
         )}

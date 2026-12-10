@@ -3,18 +3,95 @@
 // Design: "Day guide" board of the Panchang & Muhurat mock-ups.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getMuhuratCategories, getPanchangDay, loadPlace, savePlace, searchMuhurat } from '../../services/panchangService';
-import { COLORS, TONE, addDays, buildGuide, fmtOn, fmtSpan, minutesOf, niceDate, noWindowReason, timesOfDay, ymd } from './dayGuideRules';
+import { COLORS, TONE, addDays, buildGuide, dayPlan, fmtOn, fmtSpan, hmText, niceDate, noWindowReason, nowStatus, timesOfDay, ymd } from './dayGuideRules';
 import { Card, ErrorBox, PageShell, Pill, PlaceModal, Row, Spinner, WindowRow } from './shared';
 
 const LABELS = ['Yesterday', 'Today', 'Tomorrow'];
 
-/** Clock time halfway between sunrise and sunset (the middle of the bar). */
-const midday = (rise, set) => {
-  const m = Math.round((rise + set) / 2);
-  const h = Math.floor(m / 60) % 24;
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-};
 const DEFAULT_ACTIVITY = { category: 'growth_beginning_auspicious', subcategory: 'general_auspicious_work', label: 'General auspicious work' };
+
+const KIND = {
+  avoid: { label: 'Avoid', icon: '✕', bar: '#ef4444', bg: '#fef2f2', border: '#fecaca', fg: '#b91c1c' },
+  good: { label: 'Good', icon: '✓', bar: '#34d399', bg: '#ecfdf5', border: '#a7f3d0', fg: '#047857' },
+  best: { label: 'Best', icon: '★', bar: '#059669', bg: '#d1fae5', border: '#6ee7b7', fg: '#065f46' },
+  okay: { label: 'Routine only', icon: '•', bar: '#fbbf24', bg: '#fffbeb', border: '#fde68a', fg: '#b45309' },
+};
+const blockText = (b) => {
+  if (b.kind === 'avoid') return b.names.join(', ');
+  if (b.kind === 'best') return 'Abhijit muhurta: best for important work';
+  if (b.kind === 'okay') return `${b.abhijit ? 'Abhijit muhurta, but ' : ''}${b.names.join(', ')} runs: no new or important work`;
+  return 'Free of kaal and bad muhurtas';
+};
+
+/** The day as one list in time order: avoid / good / best blocks, with a "now" line for today. */
+const DayPlanView = ({ day, dateYmd, isToday }) => {
+  const [showAll, setShowAll] = useState(false);
+  const plan = useMemo(() => dayPlan(day), [day]);
+  const times = useMemo(() => timesOfDay(day), [day]);
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const status = isToday ? nowStatus(plan, nowMin) : null;
+  const span = plan.set - plan.rise;
+  const nowLeft = isToday && nowMin >= plan.rise && nowMin <= plan.set ? ((nowMin - plan.rise) / span) * 100 : null;
+  const ST = status && (KIND[status.kind] || { bg: '#f1f5f9', border: '#e2e8f0', fg: '#334155' });
+
+  return (
+    <div className="mt-3">
+      {status && (
+        <div className="rounded-xl border px-3.5 py-2.5 mb-3 text-[14px] leading-snug" style={{ background: ST.bg, borderColor: ST.border, color: ST.fg }}>
+          <b>Now {hmText(nowMin)}</b> · {status.text}
+          {status.next && <span className="block text-slate-700 text-[13px] mt-0.5">{status.next}</span>}
+        </div>
+      )}
+
+      <div className="relative h-3 rounded-full overflow-hidden flex" aria-hidden="true">
+        {plan.blocks.map((b, i) => (
+          <div key={i} style={{ width: `${((b.b - b.a) / span) * 100}%`, background: KIND[b.kind].bar }} />
+        ))}
+        {nowLeft != null && <div className="absolute -top-0.5 -bottom-0.5 w-1 bg-slate-900 rounded" style={{ left: `calc(${nowLeft}% - 2px)` }} />}
+      </div>
+
+      <ol className="mt-3 grid gap-1.5">
+        {plan.blocks.map((b, i) => {
+          const K = KIND[b.kind];
+          const past = isToday && nowMin >= b.b;
+          return (
+            <li key={i} className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${past ? 'opacity-45' : ''}`} style={{ background: K.bg, borderColor: K.border }}>
+              <span className="w-[150px] shrink-0 text-[14px] font-semibold text-slate-900 tabular-nums">
+                {hmText(b.a)} – {hmText(b.b)}
+              </span>
+              <span className="shrink-0 text-[12px] font-bold px-2 py-0.5 rounded-full text-white" style={{ background: K.fg }}>
+                {K.icon} {K.label}
+              </span>
+              <span className="text-[13px] text-slate-700 min-w-0">
+                {blockText(b)}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      {plan.night.length > 0 && (
+        <p className="text-[12px] text-slate-500 mt-3">
+          <b className="text-slate-600">After sunset, avoid:</b> {plan.night.map((t) => `${t.k} ${fmtSpan(t, dateYmd)}`).join(' · ')}
+        </p>
+      )}
+
+      <button type="button" onClick={() => setShowAll((v) => !v)} className="text-[12px] text-[#c2410c] font-semibold mt-2.5">
+        {showAll ? 'Hide all periods' : 'Show all periods'}
+      </button>
+      {showAll && (
+        <div className="mt-1 md:columns-2 md:gap-8">
+          {times.map((t, i) => (
+            <div key={i} className="break-inside-avoid">
+              <Row label={t.k} value={fmtSpan(t, dateYmd)} sub={t.note} color={COLORS[t.color]} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const DayGuide = () => {
   const [place, setPlace] = useState(loadPlace);
@@ -69,21 +146,6 @@ const DayGuide = () => {
   }, [place, dateYmd, activity]);
 
   const guide = useMemo(() => (day ? buildGuide(day) : null), [day]);
-  const times = useMemo(() => (day ? timesOfDay(day) : []), [day]);
-
-  const rise = day && minutesOf(day.sunrise, dateYmd);
-  const set = day && minutesOf(day.sunset, dateYmd);
-  const span = set - rise;
-  const bars = day
-    ? times
-        .filter((t) => t.color !== 'green')
-        .map((t) => {
-          const a = Math.max(rise, minutesOf(t.start, dateYmd));
-          const b = Math.min(set, minutesOf(t.end, dateYmd));
-          return b > a ? { left: ((a - rise) / span) * 100, width: ((b - a) / span) * 100, color: COLORS[t.color], k: t.k } : null;
-        })
-        .filter(Boolean)
-    : [];
 
   const activityOptions = categories.flatMap((c) =>
     (c.subcategories || []).map((s) => ({ category: c.id, subcategory: s.id, label: s.display_name, group: c.display_name })),
@@ -183,24 +245,8 @@ const DayGuide = () => {
             )}
 
             <div className="grid md:grid-cols-2 gap-3.5 mt-3.5">
-              <Card title="Times to avoid" subtitle="Sunrise to sunset · red = kaal, orange = Session 9–10 muhurtas" className="md:col-span-2">
-                <div className="relative h-7 mt-3 bg-[#ecfdf5] rounded-lg overflow-hidden" aria-hidden="true">
-                  {bars.map((b, i) => (
-                    <div key={i} title={b.k} className="absolute inset-y-0 opacity-85" style={{ left: `${b.left}%`, width: `${b.width}%`, background: b.color }} />
-                  ))}
-                </div>
-                <div className="flex justify-between text-[11px] text-slate-500 mt-1">
-                  <span>{fmtOn(day.sunrise, dateYmd)}</span>
-                  <span>{midday(rise, set)}</span>
-                  <span>{fmtOn(day.sunset, dateYmd)}</span>
-                </div>
-                <div className="mt-2 md:columns-2 md:gap-8">
-                  {times.map((t, i) => (
-                    <div key={i} className="break-inside-avoid">
-                      <Row label={t.k} value={fmtSpan(t, dateYmd)} sub={t.note} color={COLORS[t.color]} />
-                    </div>
-                  ))}
-                </div>
+              <Card title="Your day, hour by hour" subtitle={`Sunrise ${fmtOn(day.sunrise, dateYmd)} to sunset ${fmtOn(day.sunset, dateYmd)}`} className="md:col-span-2">
+                <DayPlanView day={day} dateYmd={dateYmd} isToday={dateYmd === ymd(new Date())} />
               </Card>
 
               <Card title="Best muhurat" className="md:col-span-2">
@@ -235,7 +281,6 @@ const DayGuide = () => {
                       <Pill bg="#d1fae5" fg="#047857">
                         {best.result.grade} · {best.result.score}
                       </Pill>
-                      {best.result.avoid?.length > 0 && <span className="text-xs text-slate-500">Avoid: {best.result.avoid.slice(0, 4).join(', ')}</span>}
                     </div>
                     {best.result.windows.map((w, i) => (
                       <WindowRow key={i} w={w} date={dateYmd} />
@@ -249,7 +294,7 @@ const DayGuide = () => {
                 )}
               </Card>
 
-              <Card title="What to do" subtitle="As per the Panchang & Muhurat notes">
+              <Card title="What to do" subtitle="As per traditional Panchang rules">
                 <div className="text-[13px] font-bold text-emerald-700 mt-3">Good for</div>
                 {guide.good.map((g, i) => (
                   <div key={i} className="text-[13px] leading-snug py-1.5 border-b border-slate-100 last:border-b-0">
@@ -286,7 +331,7 @@ const DayGuide = () => {
             </div>
 
             <p className="mt-4 mx-1 text-[11px] text-slate-500 leading-normal">
-              Rules from our Panchang &amp; Muhurat notes, Sessions 1–10. Some rules still have open questions; for important events, confirm with an
+              Based on traditional Panchang rules. For important events, confirm with an
               astrologer.
             </p>
           </>
