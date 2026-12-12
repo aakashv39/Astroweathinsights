@@ -107,5 +107,10 @@ export const searchMuhurat = async ({ place, category, subcategory, customActivi
     dateTo,
     maxResults,
   });
-  return { results: r.recordList || [], personalised: !!r.personalised, daysScanned: r.daysScanned };
+  return {
+    results: r.recordList || [],
+    options: r.options || [],
+    personalised: !!r.personalised,
+    daysScanned: r.daysScanned,
+  };
 };

@@ -72,6 +72,97 @@ const ResultCard = ({ r }) => {
   );
 };
 
+// Ranked options: points per panchang element, in the order tithi, vara,
+// nakshatra, yoga, karana, Tara Bala, Chandra Bala, lagna. Other doshas are
+// listed under the option; they never hide a date.
+const GRADE_STYLE = {
+  Uttam: { bg: '#d1fae5', fg: '#047857', label: 'Uttam' },
+  Madhyam: { bg: '#fef3c7', fg: '#b45309', label: 'Madhyam' },
+  Samanya: { bg: '#f1f5f9', fg: '#475569', label: 'Samanya' },
+  Weak: { bg: '#fee2e2', fg: '#b91c1c', label: 'Weak' },
+};
+const STATUS = {
+  good: { icon: 'ph:check-bold', fg: '#047857', bg: '#ecfdf5', text: 'good' },
+  care: { icon: 'ph:minus-bold', fg: '#b45309', bg: '#fffbeb', text: 'half' },
+  bad: { icon: 'ph:x-bold', fg: '#b91c1c', bg: '#fef2f2', text: 'dosha' },
+};
+
+const OptionCard = ({ o }) => {
+  const [open, setOpen] = useState(false);
+  const g = GRADE_STYLE[o.grade] || GRADE_STYLE.Samanya;
+  const notes = [...(o.dayDoshas || []), ...(o.cautions || [])];
+  const lost = (o.elements || []).filter((e) => e.status !== 'good');
+  return (
+    <Card>
+      <div className="flex justify-between items-start gap-3">
+        <div>
+          <div className="text-[17px] font-extrabold">{shortDate(parseYmd(o.date))}</div>
+          <div className="text-[15px] font-bold text-amber-800 mt-0.5">{fmtSpan(o, o.date)}</div>
+          <div className="text-xs text-slate-500 mt-0.5">{[o.tithi, o.nakshatra].filter(Boolean).join(' · ')}</div>
+        </div>
+        <div className="text-right shrink-0">
+          <span className="text-[11px] font-bold rounded-full px-2 py-1 whitespace-nowrap" style={{ background: g.bg, color: g.fg }}>
+            {g.label}
+          </span>
+          <div className="text-xs text-slate-500 mt-1.5">
+            <b className="text-slate-800 text-sm">{o.points}</b> / {o.maxPoints} points
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 mt-3">
+        {(o.elements || []).map((e) => {
+          const s = STATUS[e.status] || STATUS.good;
+          return (
+            <span
+              key={e.element}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-1"
+              style={{ background: s.bg, color: s.fg }}
+              title={`${e.label}: ${e.points} of ${e.weight} points${e.why?.length ? ` · ${e.why.join(', ')}` : ''}`}
+            >
+              <Icon icon={s.icon} />
+              {e.label} <span className="opacity-70">{e.weight}</span>
+            </span>
+          );
+        })}
+      </div>
+
+      {notes.length > 0 && (
+        <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#fff7ed] text-[12px] text-[#9a3412] leading-snug">
+          <b>Also note:</b> {notes.slice(0, open ? notes.length : 2).join(' · ')}
+          {!open && notes.length > 2 ? ` · +${notes.length - 2} more` : ''}
+        </div>
+      )}
+
+      {(lost.length > 0 || o.goodPoints?.length > 0 || notes.length > 2) && (
+        <>
+          <button onClick={() => setOpen(!open)} className="text-xs text-amber-700 font-semibold mt-2 hover:underline">
+            {open ? 'Hide details' : 'Why these points'}
+          </button>
+          {open && (
+            <ul className="mt-1.5 space-y-1 text-[13px] leading-snug">
+              {(o.elements || []).map((e) => (
+                <li key={e.element} className="flex gap-2">
+                  <span className="w-24 shrink-0 text-slate-500">{e.label}</span>
+                  <span>
+                    <b>{e.points}</b> / {e.weight}
+                    {e.why?.length ? <span className="text-slate-600"> · {e.why.join(', ')}</span> : null}
+                  </span>
+                </li>
+              ))}
+              {o.goodPoints?.length > 0 && (
+                <li className="pt-1 text-emerald-700">
+                  <b>Good:</b> {o.goodPoints.join(' · ')}
+                </li>
+              )}
+            </ul>
+          )}
+        </>
+      )}
+    </Card>
+  );
+};
+
 const MuhuratFinder = () => {
   const today = new Date();
   const [categories, setCategories] = useState([]);
@@ -127,6 +218,7 @@ const MuhuratFinder = () => {
           dateFrom: from,
           dateTo: to,
           birth: personalise ? birth : null,
+          maxResults: 15,
         }),
       );
     } catch (e) {
@@ -252,7 +344,39 @@ const MuhuratFinder = () => {
         {searching && <Spinner text="Checking every day in your range…" />}
         {error && <p className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">{error}</p>}
 
-        {result && (
+        {result && result.options.length > 0 && (
+          <>
+            <div className="mt-5 mb-1.5 mx-1 text-[13px] text-slate-600">
+              Best options for <b>{subcategory ? category.subcategories.find((s) => s.id === subcategory)?.display_name : category.display_name}</b>
+              {result.personalised ? ' · with your Tara & Chandra Bala' : ''}
+              <div className="text-[12px] text-slate-500 mt-1">
+                A perfect muhurat is rare. Each time gets points for Tithi 1, Vara 4, Nakshatra 8, Yoga 16, Karana 32
+                {result.personalised ? ', Tara Bala 160, Chandra Bala 100' : ''} and Lagna 160. Choose the one that suits you.
+              </div>
+            </div>
+            <div className="flex gap-1.5 mx-1 mb-2.5 text-xs">
+              {[['date', 'Soonest first'], ['score', 'Best first']].map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setSortBy(k)}
+                  className={`px-3 py-1 rounded-full border ${sortBy === k ? 'bg-amber-500 border-amber-500 text-white font-semibold' : 'bg-white border-slate-200 text-slate-600'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="grid gap-3">
+              {[...result.options]
+                .sort((a, b) => (sortBy === 'date' ? (a.date + a.start).localeCompare(b.date + b.start) : 0))
+                .map((o) => (
+                  <OptionCard key={o.date + o.start} o={o} />
+                ))}
+            </div>
+          </>
+        )}
+
+        {result && !result.options.length && (
           <>
             <div className="mt-5 mb-1.5 mx-1 text-[13px] text-slate-600">
               {result.results.length ? (
@@ -289,8 +413,8 @@ const MuhuratFinder = () => {
         )}
 
         <p className="mt-4 mx-1 text-[11px] text-slate-500 leading-normal">
-          Muhurat times are a guide based on traditional Panchang rules. Suggested times avoid Rahu Kaal, Yamaganda, Gulika, Badra, Varjyam,
-          gandanta and other inauspicious periods of the day. For important events, confirm with an astrologer.
+          Muhurat times are a guide based on traditional Panchang rules. Suggested times never fall in Rahu Kaal, Yamaganda, Gulika or the other
+          inauspicious periods of the day; other doshas lower the points or are listed under the time. For important events, confirm with an astrologer.
         </p>
       </div>
 
