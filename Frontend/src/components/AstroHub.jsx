@@ -1,5 +1,6 @@
 import React from 'react';
 import { Icon } from '@iconify/react';
+import { Link } from 'react-router-dom';
 
 const modules = [
   {
@@ -10,7 +11,20 @@ const modules = [
   {
     icon: 'ph:sun-dim-fill',
     title: 'Panchang',
-    desc: 'Daily planetary timings, muhurat, and tithi guidance.',
+    desc: 'Today\'s tithi, nakshatra, yoga, sunrise and Rahu Kaal for your city.',
+    to: '/panchang/today',
+  },
+  {
+    icon: 'ph:hourglass-medium-fill',
+    title: 'Muhurat finder',
+    desc: 'Best dates and times for marriage, business, property and more.',
+    to: '/panchang/muhurat',
+  },
+  {
+    icon: 'ph:calendar-check-fill',
+    title: 'Day guide',
+    desc: 'Good times and times to avoid, day by day.',
+    to: '/panchang/day-guide',
   },
   {
     icon: 'ph:flower-lotus-fill',
@@ -55,19 +69,30 @@ const AstroHub = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {modules.map((item) => (
-            <article
-              key={item.title}
-              className="rounded-2xl border border-amber-100 bg-white/85 backdrop-blur-sm p-5 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all"
-            >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {modules.map((item) => {
+            const card = (
+              <article className="rounded-2xl border border-amber-100 bg-white/85 backdrop-blur-sm p-5 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all h-full">
               <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 grid place-items-center mb-3 shadow-md shadow-amber-500/30">
                 <Icon icon={item.icon} className="text-white text-xl" />
               </div>
               <h3 className="text-xl font-serif font-bold text-slate-900 mb-2">{item.title}</h3>
               <p className="text-sm text-slate-600 leading-relaxed m-0">{item.desc}</p>
-            </article>
-          ))}
+                {item.to && (
+                  <span className="inline-flex items-center gap-1 mt-3 text-sm font-semibold text-amber-700">
+                    Open <Icon icon="ph:arrow-right-bold" />
+                  </span>
+                )}
+              </article>
+            );
+            return item.to ? (
+              <Link key={item.title} to={item.to} className="no-underline">
+                {card}
+              </Link>
+            ) : (
+              <React.Fragment key={item.title}>{card}</React.Fragment>
+            );
+          })}
         </div>
       </div>
     </section>

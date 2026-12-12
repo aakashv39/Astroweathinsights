@@ -39,8 +39,9 @@ const Navbar = () => {
   const displayName = user?.name || (user?.contactNo ? `+${(user.countryCode || '+91').replace('+', '')} ${user.contactNo}` : user?.email || 'User');
 
   const menuItems = [
-    { label: 'Panchang', icon: 'ph:sun-fill', href: null, route: '/panchang' },
-    { label: 'Muhurat', icon: 'ph:hourglass-medium-fill', href: null, route: '/panchang?tab=muhurat' },
+    { label: 'Panchang', icon: 'ph:sun-fill', href: null, route: '/panchang/today' },
+    { label: 'Muhurat', icon: 'ph:hourglass-medium-fill', href: null, route: '/panchang/muhurat' },
+    { label: 'Day guide', icon: 'ph:calendar-check-fill', href: null, route: '/panchang/day-guide' },
     { label: 'Puja', icon: 'ph:flower-lotus-fill', href: '/#astro-hub', route: null },
     { label: 'Reports', icon: 'ph:file-text-fill', href: '/#pricing', route: null },
     { label: 'Horoscope', icon: 'ph:moon-stars-fill', href: '/#features', route: null },
@@ -66,7 +67,7 @@ const Navbar = () => {
                 <Link
                   key={item.label}
                   to={item.route}
-                  className="text-sm font-semibold text-slate-700 hover:text-amber-700 transition-colors px-2.5 py-1.5 rounded-full hover:bg-amber-50 flex items-center gap-1.5 no-underline"
+                  className="text-sm font-semibold text-slate-700 hover:text-amber-700 transition-colors px-2.5 py-1.5 rounded-full hover:bg-amber-50 flex items-center gap-1.5 no-underline whitespace-nowrap"
                 >
                   <Icon icon={item.icon} className="text-amber-600 text-base" />
                   {item.label}
@@ -75,7 +76,7 @@ const Navbar = () => {
                 <a
                   key={item.label}
                   href={item.href}
-                  className="text-sm font-semibold text-slate-700 hover:text-amber-700 transition-colors px-2.5 py-1.5 rounded-full hover:bg-amber-50 flex items-center gap-1.5 no-underline"
+                  className="text-sm font-semibold text-slate-700 hover:text-amber-700 transition-colors px-2.5 py-1.5 rounded-full hover:bg-amber-50 flex items-center gap-1.5 no-underline whitespace-nowrap"
                 >
                   <Icon icon={item.icon} className="text-amber-600 text-base" />
                   {item.label}
